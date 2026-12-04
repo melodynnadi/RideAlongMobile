@@ -11,6 +11,7 @@ import { AndroidBottomSpacer, useBottomNavExtra, useBottomNavOffset } from '@/co
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { firebaseAuth, firestore, GOOGLE_MAPS_API_KEY } from '@/constants/services';
+import { FeatureTourProvider, RIDER_HOME_TIPS, useTipTarget } from '@/components/tips/FeatureTour';
 import { PaymentModal } from '@/components/PaymentModal';
 import { PriceOfferModal } from '@/components/PriceOfferModal';
 import type { CheckoutPricing } from '@/services/promoCheckout';
@@ -256,6 +257,13 @@ function BottomNav({ active }: { active: TabKey }) {
     { key: 'profile', label: 'Profile', icon: 'person', href: '/(rider)/profile' },
   ];
 
+  // First-time tips point at these tabs (no-op on screens without a tour).
+  const tipRefs: Partial<Record<TabKey, (node: any) => void>> = {
+    find: useTipTarget('request', { radius: 24 }),
+    rides: useTipTarget('rides', { radius: 24 }),
+    inbox: useTipTarget('inbox', { radius: 24 }),
+  };
+
   // Otherwise the bar rides up on top of the keyboard and covers the form.
   if (keyboardOpen) return null;
 
@@ -266,6 +274,7 @@ function BottomNav({ active }: { active: TabKey }) {
         return (
           <TouchableOpacity
             key={tab.key}
+            ref={tipRefs[tab.key]}
             style={[styles.navItem, selected ? styles.navItemActive : null]}
             onPress={() => tab.href && router.push(tab.href as any)}
             accessibilityRole="tab"
@@ -347,9 +356,10 @@ function RouteCard({ footer = true, cta = false, from = '', to = '', onChangeFro
   const [time, setTime] = useState('');
   const [dateModalOpen, setDateModalOpen] = useState(false);
   const [timeModalOpen, setTimeModalOpen] = useState(false);
+  const tipRef = useTipTarget('route', { radius: 20 });
 
   return (
-    <View style={[styles.searchCard, styles.autocompleteSearchCard]}>
+    <View ref={cta ? tipRef : undefined} collapsable={false} style={[styles.searchCard, styles.autocompleteSearchCard]}>
       <View style={styles.routeRow}>
         <RouteDots />
         <View style={styles.routeInputs}>
@@ -516,6 +526,7 @@ export function RiderHomeReference() {
   const triedHomeLocationRef = useRef(false);
   const [promotionIndex, setPromotionIndex] = useState(0);
   const promotionScrollRef = useRef<ScrollView>(null);
+  const homeScrollRef = useRef<ScrollView>(null);
   const { items: profileTasks, loading: profileTasksLoading } = useProfileCompleteness('rider');
   // Checkout offers first, then profile to-dos, in one carousel.
   const homeOffers = useHomeOffers();
@@ -940,7 +951,8 @@ export function RiderHomeReference() {
   }
 
   return (
-    <PhoneScreen activeTab="home">
+    <FeatureTourProvider tourKey="rider-home" steps={RIDER_HOME_TIPS} scrollRef={homeScrollRef}>
+    <PhoneScreen activeTab="home" scrollRef={homeScrollRef}>
         <HomeUtilityBar university={profile?.university} initial={firstName.charAt(0).toUpperCase()} avatarUrl={profile?.avatarUrl} />
         <View style={styles.heroCopy}>
           <Text style={styles.heroTitle}>Hey {firstName} - <Text style={styles.heroAccent}>{heroPrompt}</Text></Text>
@@ -1062,6 +1074,7 @@ export function RiderHomeReference() {
 
         <RideAgainSection />
     </PhoneScreen>
+    </FeatureTourProvider>
   );
 }
 

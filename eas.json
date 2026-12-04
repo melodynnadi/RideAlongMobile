@@ -8,6 +8,11 @@
       "developmentClient": true,
       "distribution": "internal"
     },
+    "development-testflight": {
+      "developmentClient": true,
+      "distribution": "store",
+      "autoIncrement": true
+    },
     "preview": {
       "distribution": "internal"
     },
@@ -23,6 +28,9 @@
         "appleTeamId": "82C8T7LU5S",
         "ascAppId": "6793355660"
       }
+    },
+    "development-testflight": {
+      "extends": "production"
     }
   }
 }

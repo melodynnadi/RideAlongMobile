@@ -8,6 +8,7 @@ import { useAppTheme } from '@/hooks/ThemeContext';
 import { useBottomNavOffset } from '@/components/ui/AndroidBottomInset';
 import { useAndroidKeyboardOpen } from '@/components/ui/KeyboardAvoidingView';
 import type { AppColors } from '@/constants/theme';
+import { useTipTarget } from '@/components/tips/FeatureTour';
 
 export type DriverTab = 'home' | 'offer' | 'requests' | 'inbox' | 'profile';
 
@@ -30,6 +31,12 @@ export function DriverBottomNav({ activeTab }: { activeTab: DriverTab }) {
     { key: 'profile', label: 'Profile', icon: 'person', href: '/(driver)/profile' },
   ];
 
+  // First-time tips point at these tabs (no-op on screens without a tour).
+  const tipRefs: Partial<Record<DriverTab, (node: any) => void>> = {
+    requests: useTipTarget('requests', { radius: 24 }),
+    inbox: useTipTarget('inbox', { radius: 24 }),
+  };
+
   // Otherwise the bar rides up on top of the keyboard and covers the form.
   if (keyboardOpen) return null;
 
@@ -40,6 +47,7 @@ export function DriverBottomNav({ activeTab }: { activeTab: DriverTab }) {
         return (
           <TouchableOpacity
             key={tab.key}
+            ref={tipRefs[tab.key]}
             style={[styles.navItem, selected && styles.navItemActive]}
             onPress={() => router.push(tab.href as any)}
             accessibilityRole="tab"

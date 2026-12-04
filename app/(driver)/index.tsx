@@ -40,6 +40,7 @@ import {
 } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { DriverBottomNav } from '@/components/DriverBottomNav';
+import { DRIVER_HOME_TIPS, FeatureTourProvider, TipTarget, useTipTarget } from '@/components/tips/FeatureTour';
 import { DriverHomeUtilityBar } from '@/components/reference/DriverReferenceScreens';
 import { DatePickerModal, TimePickerModal, formatDateLabel } from '@/components/DateTimePickerModals';
 import { createRoleNotification } from '@/src/services/notificationRecords';
@@ -335,6 +336,7 @@ function DriverHomePostRideCard() {
   const [dateModalOpen, setDateModalOpen] = useState(false);
   const [timeModalOpen, setTimeModalOpen] = useState(false);
   const triedHomeLocationRef = useRef(false);
+  const tipRef = useTipTarget('post', { radius: 20 });
   const openPostRide = () => router.push({
     pathname: '/(driver)/book',
     params: { pickup, dropoff, ...(date.trim() ? { date } : {}), ...(time.trim() ? { time } : {}) },
@@ -351,7 +353,7 @@ function DriverHomePostRideCard() {
   }, [pickup]);
 
   return (
-    <View style={s.driverHomeSearchCard}>
+    <View ref={tipRef} collapsable={false} style={s.driverHomeSearchCard}>
       <View style={s.driverHomeRouteRow}>
         <View style={s.driverHomeRouteRail}>
           <View style={s.driverHomeNavyDot} />
@@ -1038,6 +1040,7 @@ export default function HomeScreen() {
 
   const [currentPromotionIndex, setCurrentPromotionIndex] = useState(0);
   const promotionScrollRef = useRef<ScrollView | null>(null);
+  const homeScrollRef = useRef<ScrollView | null>(null);
 
   const [driverLocation, setDriverLocation] = useState<{
     latitude: number;
@@ -3791,12 +3794,14 @@ export default function HomeScreen() {
   }
 
   return (
+    <FeatureTourProvider tourKey="driver-home" steps={DRIVER_HOME_TIPS} scrollRef={homeScrollRef} enabled={!loading}>
     <View style={[s.root, { backgroundColor: colors.bg }]}>
       <StatusBar barStyle={colors.statusBar} />
 
       <SafeAreaView style={{ flex: 1 }} edges={['top']}>
 
         <ScrollView
+          ref={homeScrollRef}
           style={s.scroll}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
@@ -4238,9 +4243,11 @@ export default function HomeScreen() {
           <View style={[s.section, { marginBottom: 8 }]}>
             <View style={s.sectionHdrRow}>
               <Text style={s.sectionTitle}>Driver summary (month)</Text>
-              <TouchableOpacity onPress={() => router.push('/(driver)/earnings' as any)}>
-                <Text style={s.viewAll}>View earnings</Text>
-              </TouchableOpacity>
+              <TipTarget id="earnings" radius={8}>
+                <TouchableOpacity onPress={() => router.push('/(driver)/earnings' as any)}>
+                  <Text style={s.viewAll}>View earnings</Text>
+                </TouchableOpacity>
+              </TipTarget>
             </View>
             <View style={s.monthCard}>
               <View style={s.monthStatRow}>
@@ -4549,6 +4556,7 @@ export default function HomeScreen() {
 
       <DriverBottomNav activeTab="home" />
     </View>
+    </FeatureTourProvider>
   );
 }
 
