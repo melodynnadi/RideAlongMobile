@@ -9,6 +9,7 @@ import { doc, getDoc, updateDoc, collection, query, where, getDocs, addDoc, Time
 import { useStripe, isPlatformPaySupported, PlatformPay } from '@/components/platform/stripe';
 import { listPaymentMethods } from '@/services/payments';
 import { authedFetch } from '@/services/authedFetch';
+import { HOLD_EXPLAINER } from '@/services/rideHolds';
 import { promotionService } from '@/services/promotions';
 import {
   CheckoutBooking, CheckoutPricing, CheckoutQuote, PromoSelection,
@@ -682,7 +683,7 @@ export function PaymentModal({ visible, onClose, rideId, driverId, baseFare, boo
 
         Alert.alert(
           'Request Sent!',
-          'Your ride request has been sent to the driver. Payment has been authorized and will be captured when the driver confirms pickup.',
+          `Your ride request has been sent to the driver. ${HOLD_EXPLAINER}`,
           [{ text: 'OK' }]
         );
       }
@@ -728,9 +729,9 @@ export function PaymentModal({ visible, onClose, rideId, driverId, baseFare, boo
             ) : null}
 
             <View style={styles.totalHero}>
-              <Text style={styles.totalEyebrow}>TOTAL DUE</Text>
+              <Text style={styles.totalEyebrow}>RIDE TOTAL</Text>
               <Text style={styles.totalHeroValue}>${totals.total.toFixed(2)}</Text>
-              <Text style={styles.totalHeroCaption}>Authorized now and captured after your ride.</Text>
+              <Text style={styles.totalHeroCaption}>A hold on your card, not a charge. You're only charged once the ride is complete.</Text>
             </View>
 
             <View style={styles.section}>

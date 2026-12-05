@@ -12,6 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { firebaseAuth, firestore, GOOGLE_MAPS_API_KEY } from '@/constants/services';
 import { rideShareUrl, shareWithLink } from '@/services/shareLinks';
+import { acceptOfferPrompt, canReuseHold } from '@/services/rideHolds';
 import { FeatureTourProvider, RIDER_HOME_TIPS, useTipTarget, useTourScroller } from '@/components/tips/FeatureTour';
 import { PaymentModal } from '@/components/PaymentModal';
 import { PriceOfferModal } from '@/components/PriceOfferModal';
@@ -1393,17 +1394,24 @@ function RiderActivityCard({ request, offerInfo, confirmedRideStatus, confirmedR
     }
   };
 
-  // Step 1: show payment gate; Step 2 (onPaymentSuccess) confirms with the server
+  // Same price as the request and a recent hold: confirm with that hold, no second payment.
+  // Otherwise go through checkout for a new hold (the old one is released after accepting).
   const handleAccept = () => {
     if (!offerInfo?.offerId) return;
     if (!firebaseAuth.currentUser) return;
-    Alert.alert('Accept offer?', 'You\'ll need to authorize payment before confirming.', [
+    const raw = request.raw || request;
+    const reuse = canReuseHold(raw, offerInfo.offerPrice ?? null);
+    const prompt = acceptOfferPrompt({ driverName: null, offerPrice: offerInfo.offerPrice ?? null, raw, reuse });
+    Alert.alert(prompt.title, prompt.message, [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Continue to payment', onPress: () => setOfferPaymentVisible(true) },
+      {
+        text: prompt.confirmLabel,
+        onPress: () => (reuse ? void handleOfferPaymentSuccess(String(raw.paymentIntentId), { reusedHold: true }) : setOfferPaymentVisible(true)),
+      },
     ]);
   };
 
-  const handleOfferPaymentSuccess = async (paymentIntentId: string) => {
+  const handleOfferPaymentSuccess = async (paymentIntentId: string, opts?: { reusedHold?: boolean }) => {
     setOfferPaymentVisible(false);
     const uid = firebaseAuth.currentUser?.uid;
     if (!uid || !offerInfo?.offerId) return;
@@ -1444,14 +1452,17 @@ function RiderActivityCard({ request, offerInfo, confirmedRideStatus, confirmedR
       router.push('/(rider)/requests' as any);
     } catch (e: any) {
       clearTimeout(timeout);
-      // Void the authorized payment so the rider is not charged
-      try {
-        const { cancelRidePayment } = await import('@/services/payments');
-        await cancelRidePayment({ paymentIntentId, rideId: offerInfo.offerId });
-      } catch {}
+      // Void a hold placed just for this offer so the rider is not charged. A reused hold
+      // belongs to the rider's request, which is still open, so it stays.
+      if (!opts?.reusedHold) {
+        try {
+          const { cancelRidePayment } = await import('@/services/payments');
+          await cancelRidePayment({ paymentIntentId, rideId: offerInfo.offerId });
+        } catch {}
+      }
       const msg = e?.name === 'AbortError'
-        ? 'Request timed out. Your payment was not charged. Please try again.'
-        : (e?.message || 'Could not accept the offer. Your payment was not charged.');
+        ? 'Request timed out. You were not charged. Please try again.'
+        : (e?.message || 'Could not accept the ride. You were not charged.');
       Alert.alert('Failed', msg);
     } finally {
       setActing(false);
@@ -1767,7 +1778,7 @@ function RiderActivityCard({ request, offerInfo, confirmedRideStatus, confirmedR
         driverId={offerInfo?.driverId || null}
         baseFare={offerInfo?.offerPrice ?? price}
         booking={offerInfo?.offerId ? { type: 'ride_offer', offerId: offerInfo.offerId } : undefined}
-        onPaymentSuccess={handleOfferPaymentSuccess}
+        onPaymentSuccess={(paymentIntentId) => handleOfferPaymentSuccess(paymentIntentId)}
       />
 
     </View>

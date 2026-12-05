@@ -24,6 +24,7 @@ import { useEmergencyContactsStore } from '@/stores/emergencyContactsStore';
 import { firebaseAuth, firestore } from '@/constants/services';
 import { useTipTarget } from '@/components/tips/FeatureTour';
 import { hasSocials, readSocials } from '@/services/socialLinks';
+import { acceptOfferPrompt, canReuseHold, HOLD_EXPLAINER } from '@/services/rideHolds';
 import { SocialLinksRow } from '@/components/SocialLinks';import { AddCardModal } from '@/components/AddCardModal';
 import { deleteMessageThread, getDeleteMessageThreadErrorMessage } from '@/services/messageThreadsService';
 import { canSendMessages, isTerminalStatus, MESSAGING_DISABLED_MESSAGE } from '@/constants/rideStatusConstants';
@@ -609,7 +610,7 @@ function RiderRequestsReferenceInner() {
     }
   };
 
-  const acceptOffer = async (offer: OfferWithDriver, request: MobileRideRequest, paymentIntentId: string) => {
+  const acceptOffer = async (offer: OfferWithDriver, request: MobileRideRequest, paymentIntentId: string, opts?: { reusedHold?: boolean }) => {
     if (!uid) return;
     // The hold placed when the request was posted, if this acceptance replaces it.
     const previousPaymentIntentId: string | undefined = request.raw?.paymentIntentId;
@@ -635,13 +636,16 @@ function RiderRequestsReferenceInner() {
           .then(({ cancelRidePayment }) => cancelRidePayment({ paymentIntentId: previousPaymentIntentId, rideId: request.id }))
           .catch(() => {});
       }
-      Alert.alert('Offer accepted!', 'Your ride is confirmed.');
+      Alert.alert('Ride confirmed!', `You're all set. ${HOLD_EXPLAINER}`);
     } catch (e: any) {
-      try {
-        const { cancelRidePayment } = await import('@/services/payments');
-        await cancelRidePayment({ paymentIntentId, rideId: offer.offerId });
-      } catch {}
-      Alert.alert('Failed', e?.message || 'Could not accept the offer. Your payment was not charged.');
+      // Void a hold placed just for this offer. A reused hold belongs to the still-open request.
+      if (!opts?.reusedHold) {
+        try {
+          const { cancelRidePayment } = await import('@/services/payments');
+          await cancelRidePayment({ paymentIntentId, rideId: offer.offerId });
+        } catch {}
+      }
+      Alert.alert('Failed', e?.message || 'Could not accept the ride. You were not charged.');
     }
   };
 
@@ -927,24 +931,18 @@ function RiderRequestsReferenceInner() {
                     <TouchableOpacity
                       style={{ flex: 2, backgroundColor: colors.primary, borderRadius: 20, paddingVertical: 8, alignItems: 'center' }}
                       onPress={() => {
-                        {
-                          const existingPaymentId = request.raw?.paymentIntentId;
-                          // The posting-time hold only covers the request's own price. A different
-                          // offer price goes through checkout so the rider sees and pays that amount.
-                          const samePrice = offer.offerPrice == null || Math.abs(offer.offerPrice - request.price) < 0.01;
-                          if (existingPaymentId && samePrice) {
-                            // Payment was already authorized when the request was posted — use it directly.
-                            Alert.alert('Accept offer?', `Confirm the ride from ${offer.driverName || 'this driver'}?`, [
-                              { text: 'Cancel', style: 'cancel' },
-                              { text: 'Confirm', onPress: () => acceptOffer(offer, request, existingPaymentId) },
-                            ]);
-                          } else {
-                            Alert.alert('Accept offer?', `Accept the ride from ${offer.driverName || 'this driver'}? You'll need to authorize payment.`, [
-                              { text: 'Cancel', style: 'cancel' },
-                              { text: 'Continue to payment', onPress: () => setAcceptingOffer({ offer, request }) },
-                            ]);
-                          }
-                        }
+                        // The posting-time hold covers the request's own price. Same price and a
+                        // recent hold: use it, nothing new to pay. Otherwise checkout places a new
+                        // hold and the original one is released after accepting.
+                        const raw = request.raw || {};
+                        const reuse = canReuseHold(raw, offer.offerPrice ?? null);
+                        const prompt = acceptOfferPrompt({ driverName: offer.driverName, offerPrice: offer.offerPrice ?? null, raw, reuse });
+                        Alert.alert(prompt.title, prompt.message, [
+                          { text: 'Cancel', style: 'cancel' },
+                          reuse
+                            ? { text: prompt.confirmLabel, onPress: () => acceptOffer(offer, request, String(raw.paymentIntentId), { reusedHold: true }) }
+                            : { text: prompt.confirmLabel, onPress: () => setAcceptingOffer({ offer, request }) },
+                        ]);
                       }}
                     >
                       <Text style={{ color: colors.textInverse, fontSize: 13, fontWeight: '700' }}>Accept</Text>
