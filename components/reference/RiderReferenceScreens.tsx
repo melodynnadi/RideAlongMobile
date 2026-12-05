@@ -3,7 +3,7 @@ import React, { createContext, useCallback, useEffect, useMemo, useRef, useState
 import { ActivityIndicator, Alert, Image, Platform, ScrollView, Share, StyleSheet, Text as RNText, TextInput, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { authedFetch } from '@/services/authedFetch';
 import { withoutConfirmedRequests } from '@/utils/riderHomeRequests';
-import { KeyboardAvoidingView, useAndroidKeyboardOpen } from '@/components/ui/KeyboardAvoidingView';
+import { KeyboardAvoidingView, useKeyboardOpen } from '@/components/ui/KeyboardAvoidingView';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Location from 'expo-location';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -248,7 +248,7 @@ function BottomNav({ active }: { active: TabKey }) {
   const { colors } = useAppTheme();
   const { messageCount } = useRiderUnreadCounts();
   const navBottom = useBottomNavOffset();
-  const keyboardOpen = useAndroidKeyboardOpen();
+  const keyboardOpen = useKeyboardOpen();
   const tabs: { key: TabKey; label: string; icon: keyof typeof Ionicons.glyphMap; href?: string }[] = [
     { key: 'home', label: 'Home', icon: 'home', href: '/(rider)' },
     { key: 'find', label: 'Request', icon: 'add-circle-outline', href: '/(rider)/book' },

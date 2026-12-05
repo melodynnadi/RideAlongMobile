@@ -24,6 +24,23 @@ export function useAndroidKeyboardOpen(): boolean {
   return open;
 }
 
+/**
+ * Whether the keyboard is open, on both platforms. Bottom tab bars use it to hide while
+ * typing (on iOS the bar otherwise rides up above the keyboard). iOS listens to the "will"
+ * events so the bar is gone before the keyboard slides in.
+ */
+export function useKeyboardOpen(): boolean {
+  const [open, setOpen] = useState(() => Keyboard.isVisible());
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const show = Keyboard.addListener(showEvent, () => setOpen(true));
+    const hide = Keyboard.addListener(hideEvent, () => setOpen(false));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
+  return open;
+}
+
 export function KeyboardAvoidingView({ enabled = true, ...props }: KeyboardAvoidingViewProps) {
   const open = useAndroidKeyboardOpen();
   return <RNKeyboardAvoidingView {...props} enabled={enabled && (Platform.OS !== 'android' || open)} />;

@@ -3,7 +3,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ActivityIndicator, Alert, FlatList, Linking, Modal, Platform, ScrollView, StyleSheet, Switch, Text as RNText, TextInput, TouchableOpacity, View } from 'react-native';
 import { authedFetch } from '@/services/authedFetch';
-import { KeyboardAvoidingView, useAndroidKeyboardOpen } from '@/components/ui/KeyboardAvoidingView';
+import { KeyboardAvoidingView, useAndroidKeyboardOpen, useKeyboardOpen } from '@/components/ui/KeyboardAvoidingView';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AndroidBottomSpacer, useBottomNavExtra, useBottomNavOffset } from '@/components/ui/AndroidBottomInset';
 import { Swipeable } from 'react-native-gesture-handler';
@@ -282,7 +282,7 @@ function GhostButton({ children, onPress }: { children: React.ReactNode; onPress
 function BottomNav({ active }: { active: TabKey }) {
   const { colors, s } = useScreenCtx();
   const navBottom = useBottomNavOffset();
-  const keyboardOpen = useAndroidKeyboardOpen();
+  const keyboardOpen = useKeyboardOpen();
   const { messageCount } = useRiderUnreadCounts();
   const tabs: { key: TabKey; label: string; icon: keyof typeof Ionicons.glyphMap; href: string }[] = [
     { key: 'home', label: 'Home', icon: 'home', href: '/(rider)' },

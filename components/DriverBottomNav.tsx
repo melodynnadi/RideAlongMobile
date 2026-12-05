@@ -6,7 +6,7 @@ import { useDriverUnreadCounts } from '@/hooks/useRiderUnreadCounts';
 import { hitSlop } from '@/theme/designSystem';
 import { useAppTheme } from '@/hooks/ThemeContext';
 import { useBottomNavOffset } from '@/components/ui/AndroidBottomInset';
-import { useAndroidKeyboardOpen } from '@/components/ui/KeyboardAvoidingView';
+import { useKeyboardOpen } from '@/components/ui/KeyboardAvoidingView';
 import type { AppColors } from '@/constants/theme';
 import { useTipTarget } from '@/components/tips/FeatureTour';
 
@@ -21,7 +21,7 @@ export function DriverBottomNav({ activeTab }: { activeTab: DriverTab }) {
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const { messageCount: totalUnread } = useDriverUnreadCounts();
   const bottom = useBottomNavOffset();
-  const keyboardOpen = useAndroidKeyboardOpen();
+  const keyboardOpen = useKeyboardOpen();
 
   const tabs: { key: DriverTab; label: string; icon: keyof typeof Ionicons.glyphMap; href: string }[] = [
     { key: 'home', label: 'Home', icon: 'home', href: '/(driver)' },
