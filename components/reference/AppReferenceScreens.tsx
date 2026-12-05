@@ -24,7 +24,7 @@ import { useEmergencyContactsStore } from '@/stores/emergencyContactsStore';
 import { firebaseAuth, firestore } from '@/constants/services';
 import { useTipTarget } from '@/components/tips/FeatureTour';
 import { hasSocials, readSocials } from '@/services/socialLinks';
-import { acceptOfferPrompt, canReuseHold, HOLD_EXPLAINER } from '@/services/rideHolds';
+import { acceptOfferPrompt, canReuseHold, deferredHoldText, HOLD_EXPLAINER, HoldTiming } from '@/services/rideHolds';
 import { SocialLinksRow } from '@/components/SocialLinks';import { AddCardModal } from '@/components/AddCardModal';
 import { deleteMessageThread, getDeleteMessageThreadErrorMessage } from '@/services/messageThreadsService';
 import { canSendMessages, isTerminalStatus, MESSAGING_DISABLED_MESSAGE } from '@/constants/rideStatusConstants';
@@ -610,15 +610,23 @@ function RiderRequestsReferenceInner() {
     }
   };
 
-  const acceptOffer = async (offer: OfferWithDriver, request: MobileRideRequest, paymentIntentId: string, opts?: { reusedHold?: boolean }) => {
+  const acceptOffer = async (offer: OfferWithDriver, request: MobileRideRequest, paymentIntentId: string, opts?: { reusedHold?: boolean; hold?: HoldTiming }) => {
     if (!uid) return;
     // The hold placed when the request was posted, if this acceptance replaces it.
     const previousPaymentIntentId: string | undefined = request.raw?.paymentIntentId;
-    try {
-      await updateDoc(doc(firestore, 'rideRequests', request.id), {
-        paymentIntentId, paymentStatus: 'authorized',
-      });
-    } catch {}
+    // A reused hold already has the right status on the request.
+    if (!opts?.reusedHold) {
+      try {
+        await updateDoc(doc(firestore, 'rideRequests', request.id), {
+          paymentIntentId, paymentStatus: opts?.hold?.holdDeferred ? 'hold_scheduled' : 'authorized',
+        });
+      } catch {}
+    }
+    const deferredNote = opts?.hold?.holdDeferred
+      ? deferredHoldText(opts.hold)
+      : opts?.reusedHold && String(request.raw?.paymentStatus || '').toLowerCase() === 'hold_scheduled'
+        ? deferredHoldText({ holdDeferred: true })
+        : '';
     try {
       const { getApiBaseUrl } = await import('@/constants/services');
       const res = await authedFetch(`${getApiBaseUrl()}/api/accept-ride-offer`, {
@@ -636,7 +644,7 @@ function RiderRequestsReferenceInner() {
           .then(({ cancelRidePayment }) => cancelRidePayment({ paymentIntentId: previousPaymentIntentId, rideId: request.id }))
           .catch(() => {});
       }
-      Alert.alert('Ride confirmed!', `You're all set. ${HOLD_EXPLAINER}`);
+      Alert.alert('Ride confirmed!', `You're all set. ${HOLD_EXPLAINER}${deferredNote ? `\n\n${deferredNote}` : ''}`);
     } catch (e: any) {
       // Void a hold placed just for this offer. A reused hold belongs to the still-open request.
       if (!opts?.reusedHold) {
@@ -650,11 +658,11 @@ function RiderRequestsReferenceInner() {
   };
 
   // Called by PaymentModal when a new payment is authorized
-  const handleOfferPaymentSuccess = async (paymentIntentId: string) => {
+  const handleOfferPaymentSuccess = async (paymentIntentId: string, _pricing?: unknown, hold?: HoldTiming) => {
     if (!acceptingOffer) return;
     const { offer, request } = acceptingOffer;
     setAcceptingOffer(null);
-    await acceptOffer(offer, request, paymentIntentId);
+    await acceptOffer(offer, request, paymentIntentId, { hold });
   };
 
   useEffect(() => uid ? subscribeRiderRequests(uid, (data, { ready }) => { setRequests(data); if (ready || data.length > 0) markLoaded('requests', data.length > 0); }) : undefined, [uid, markLoaded]);

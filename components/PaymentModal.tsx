@@ -9,7 +9,7 @@ import { doc, getDoc, updateDoc, collection, query, where, getDocs, addDoc, Time
 import { useStripe, isPlatformPaySupported, PlatformPay } from '@/components/platform/stripe';
 import { listPaymentMethods } from '@/services/payments';
 import { authedFetch } from '@/services/authedFetch';
-import { HOLD_EXPLAINER } from '@/services/rideHolds';
+import { HOLD_EXPLAINER, HoldTiming, deferredHoldText } from '@/services/rideHolds';
 import { promotionService } from '@/services/promotions';
 import {
   CheckoutBooking, CheckoutPricing, CheckoutQuote, PromoSelection,
@@ -33,7 +33,7 @@ export type PaymentModalProps = {
    */
   booking?: CheckoutBooking;
   /** `pricing` is the server's breakdown of what was actually authorized (null on the legacy flow). */
-  onPaymentSuccess?: (paymentIntentId: string, pricing?: CheckoutPricing | null) => Promise<void>;
+  onPaymentSuccess?: (paymentIntentId: string, pricing?: CheckoutPricing | null, hold?: HoldTiming) => Promise<void>;
   /** Button text before the total, e.g. "Send price offer". Defaults to "Confirm and request ride". */
   confirmLabel?: string;
   /** Booking a posting at a different price than listed: the listed price, saved on the request. */
@@ -506,6 +506,8 @@ export function PaymentModal({ visible, onClose, rideId, driverId, baseFare, boo
           customerId,
           paymentMethodId: selectedPaymentMethodId, // Add the selected payment method ID
           ...(usePricedCheckout && { booking, checkoutId: newCheckoutId(), ...(promoSelection || {}) }),
+          // Saved card: the server may wait to hold it until 72h before the ride (Apple Pay can't wait).
+          ...(usePricedCheckout && selectedMethod === 'card' && { deferHold: true }),
         }),
       });
       if (!createResp.ok) {
@@ -535,9 +537,11 @@ export function PaymentModal({ visible, onClose, rideId, driverId, baseFare, boo
         if (errorData?.reason && promoSelection) void removePromo();
         throw new Error(userMessage);
       }
-      const { clientSecret, id, pricing: chargedPricing } = (await createResp.json()) as {
+      const { clientSecret, id, pricing: chargedPricing, holdDeferred, holdAt } = (await createResp.json()) as {
         clientSecret: string; id: string; stripeStatus?: string; pricing?: CheckoutPricing;
+        holdDeferred?: boolean; holdAt?: string | null;
       };
+      const holdTiming: HoldTiming = { holdDeferred: !!holdDeferred, holdAt: holdAt ?? null };
       setPendingIntentId(id);
       const charged: CheckoutPricing | null = usePricedCheckout ? chargedPricing ?? null : null;
 
@@ -557,8 +561,11 @@ export function PaymentModal({ visible, onClose, rideId, driverId, baseFare, boo
       const chargedTotal = charged ? charged.total : totals.total;
       const chargedPlatformFee = charged ? charged.platformFeeAfterDiscount : totals.platformFee;
 
-      // 2) Confirm payment with Apple Pay or saved card
-      if (selectedMethod === 'apple') {
+      // 2) Confirm payment with Apple Pay or saved card. A deferred hold is not confirmed
+      // now: the server confirms it 72h before the ride.
+      if (holdDeferred) {
+        log('Hold deferred until', holdAt);
+      } else if (selectedMethod === 'apple') {
         // Apple Pay flow
         log('Confirming payment with Apple Pay');
         const { error } = await confirmPlatformPayPayment(clientSecret, {
@@ -602,7 +609,7 @@ export function PaymentModal({ visible, onClose, rideId, driverId, baseFare, boo
       // 3) Create ridePostingRequest document in Firestore directly (like web app)
       if (onPaymentSuccess) {
         // Custom flow - let caller handle the ride creation
-        await onPaymentSuccess(id, charged);
+        await onPaymentSuccess(id, charged, holdTiming);
       } else {
         // Direct Firestore creation (matching web app implementation)
         log('Creating ridePostingRequest document', { rideId, paymentIntentId: id });
@@ -659,7 +666,7 @@ export function PaymentModal({ visible, onClose, rideId, driverId, baseFare, boo
           }),
           paymentMethodId: selectedPaymentMethodId,
           paymentIntentId: id,
-          paymentStatus: 'authorized',
+          paymentStatus: holdDeferred ? 'hold_scheduled' : 'authorized',
           distance: ridePostingData.distance || null,
           duration: ridePostingData.duration || null,
           vehicleInfo: ridePostingData.vehicleInfo || driverData.vehicleInfo || 'Vehicle',
@@ -683,7 +690,7 @@ export function PaymentModal({ visible, onClose, rideId, driverId, baseFare, boo
 
         Alert.alert(
           'Request Sent!',
-          `Your ride request has been sent to the driver. ${HOLD_EXPLAINER}`,
+          `Your ride request has been sent to the driver. ${HOLD_EXPLAINER}${holdDeferred ? `\n\n${deferredHoldText(holdTiming)}` : ''}`,
           [{ text: 'OK' }]
         );
       }

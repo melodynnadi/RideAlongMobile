@@ -12,8 +12,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { firebaseAuth, firestore, GOOGLE_MAPS_API_KEY } from '@/constants/services';
 import { rideShareUrl, shareWithLink } from '@/services/shareLinks';
-import { acceptOfferPrompt, canReuseHold, requestedPrice } from '@/services/rideHolds';
+import { acceptOfferPrompt, canReuseHold, deferredHoldText, HOLD_EXPLAINER, HoldTiming, requestedPrice } from '@/services/rideHolds';
 import { RescheduleControls } from '@/components/RescheduleControls';
+import { ConfirmHoldBanner } from '@/components/ConfirmHoldBanner';
 import { hoursUntilRide as hoursUntil, rideStartDate } from '@/utils/rideTime';
 import { FeatureTourProvider, RIDER_HOME_TIPS, useTipTarget, useTourScroller } from '@/components/tips/FeatureTour';
 import { PaymentModal } from '@/components/PaymentModal';
@@ -1240,6 +1241,7 @@ function LiveRideCard({ ride }: { ride: MobileRidePosting }) {
         )}
       </View>
 
+      {!isInProgress ? <ConfirmHoldBanner paymentIntentId={ride.raw?.paymentIntentId} paymentStatus={ride.raw?.paymentStatus} /> : null}
       {!isInProgress ? <RescheduleControls confirmedRideId={ride.id} role="rider" /> : null}
 
       <ReportIssueModal
@@ -1415,7 +1417,7 @@ function RiderActivityCard({ request, offerInfo, confirmedRideStatus, confirmedR
     ]);
   };
 
-  const handleOfferPaymentSuccess = async (paymentIntentId: string, opts?: { reusedHold?: boolean }) => {
+  const handleOfferPaymentSuccess = async (paymentIntentId: string, opts?: { reusedHold?: boolean; hold?: HoldTiming }) => {
     setOfferPaymentVisible(false);
     const uid = firebaseAuth.currentUser?.uid;
     if (!uid || !offerInfo?.offerId) return;
@@ -1425,13 +1427,16 @@ function RiderActivityCard({ request, offerInfo, confirmedRideStatus, confirmedR
     const previousPaymentIntentId: string | undefined = request.paymentIntentId || request.raw?.paymentIntentId;
 
     // Write paymentIntentId onto the rideRequests doc so the backend can read it
-    // even if the request body field is ignored by older server versions
-    try {
-      await updateDoc(doc(firestore, 'rideRequests', request.id), {
-        paymentIntentId,
-        paymentStatus: 'authorized',
-      });
-    } catch {}
+    // even if the request body field is ignored by older server versions.
+    // A reused hold already has the right status on the request.
+    if (!opts?.reusedHold) {
+      try {
+        await updateDoc(doc(firestore, 'rideRequests', request.id), {
+          paymentIntentId,
+          paymentStatus: opts?.hold?.holdDeferred ? 'hold_scheduled' : 'authorized',
+        });
+      } catch {}
+    }
 
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 30000);
@@ -1453,6 +1458,9 @@ function RiderActivityCard({ request, offerInfo, confirmedRideStatus, confirmedR
           .then(({ cancelRidePayment }) => cancelRidePayment({ paymentIntentId: previousPaymentIntentId, rideId: request.id }))
           .catch(() => {});
       }
+      const heldLater = opts?.hold?.holdDeferred
+        || (opts?.reusedHold && String((request.raw || request).paymentStatus || '').toLowerCase() === 'hold_scheduled');
+      if (heldLater) Alert.alert('Ride confirmed!', `${HOLD_EXPLAINER}\n\n${deferredHoldText(opts?.hold?.holdDeferred ? opts.hold : { holdDeferred: true })}`);
       router.push('/(rider)/requests' as any);
     } catch (e: any) {
       clearTimeout(timeout);
@@ -1767,6 +1775,7 @@ function RiderActivityCard({ request, offerInfo, confirmedRideStatus, confirmedR
         )}
       </View>
 
+      <ConfirmHoldBanner paymentIntentId={(request.raw || request).paymentIntentId} paymentStatus={(request.raw || request).paymentStatus} />
       {isConfirmed ? <RescheduleControls confirmedRideId={confirmedRideId} role="rider" /> : null}
 
       {confirmedRideId && (
@@ -1786,7 +1795,7 @@ function RiderActivityCard({ request, offerInfo, confirmedRideStatus, confirmedR
         driverId={offerInfo?.driverId || null}
         baseFare={offerInfo?.offerPrice ?? price}
         booking={offerInfo?.offerId ? { type: 'ride_offer', offerId: offerInfo.offerId } : undefined}
-        onPaymentSuccess={(paymentIntentId) => handleOfferPaymentSuccess(paymentIntentId)}
+        onPaymentSuccess={(paymentIntentId, _pricing, hold) => handleOfferPaymentSuccess(paymentIntentId, { hold })}
       />
 
     </View>
@@ -2310,7 +2319,7 @@ export function RiderRequestReference() {
     }
   };
 
-  const handleRequestPaymentSuccess = async (paymentIntentId: string, pricing?: CheckoutPricing | null) => {
+  const handleRequestPaymentSuccess = async (paymentIntentId: string, pricing?: CheckoutPricing | null, hold?: HoldTiming) => {
     setRequestPaymentVisible(false);
     const data = pendingRequestDataRef.current;
     if (!data) return;
@@ -2325,13 +2334,13 @@ export function RiderRequestReference() {
           ...(pricing.discountCents > 0 && { promoDiscount: pricing.discount, platformFeeBeforeDiscount: pricing.platformFee }),
         }),
         paymentIntentId,
-        paymentStatus: 'authorized',
+        paymentStatus: hold?.holdDeferred ? 'hold_scheduled' : 'authorized',
         status: 'pending',
         state: 'pending',
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
-      Alert.alert('Request posted', 'Drivers can now send you offers.');
+      Alert.alert('Request posted', `Drivers can now send you offers.${hold?.holdDeferred ? `\n\n${deferredHoldText(hold)}` : ''}`);
       router.navigate('/(rider)/requests' as any);
     } catch (error: any) {
       // Payment was authorized but doc creation failed — void the hold.
@@ -2433,7 +2442,12 @@ export function RiderRequestReference() {
         rideId={`req_${firebaseAuth.currentUser?.uid ?? 'anon'}_${Date.now()}`}
         driverId={null}
         baseFare={pendingRequestDataRef.current?.resolvedPrice ?? 0}
-        booking={pendingRequestDataRef.current?.resolvedPrice ? { type: 'new_request', fare: pendingRequestDataRef.current.resolvedPrice } : undefined}
+        booking={pendingRequestDataRef.current?.resolvedPrice ? {
+          type: 'new_request',
+          fare: pendingRequestDataRef.current.resolvedPrice,
+          date: pendingRequestDataRef.current.date || undefined,
+          time: pendingRequestDataRef.current.timeStart || pendingRequestDataRef.current.time || undefined,
+        } : undefined}
         onPaymentSuccess={handleRequestPaymentSuccess}
       />
     </PhoneScreen>
@@ -3781,7 +3795,7 @@ export function RiderDetailReference() {
         // A rider's own price offer is priced from offeredFare (the server checks it against the listing).
         booking={{ type: 'ride_posting', ridePostingId: ride.id, ...(offeredPrice != null ? { offeredFare: offeredPrice } : {}) }}
         confirmLabel={offeredPrice != null ? 'Send price offer' : undefined}
-        onPaymentSuccess={async (paymentIntentId: string, pricing) => {
+        onPaymentSuccess={async (paymentIntentId: string, pricing, hold) => {
           setPaymentVisible(false);
           const riderId = firebaseAuth.currentUser?.uid;
           const user = firebaseAuth.currentUser;
@@ -3853,7 +3867,7 @@ export function RiderDetailReference() {
                 ...(pricing.discountCents > 0 && { promoDiscount: pricing.discount, platformFeeBeforeDiscount: pricing.platformFee }),
               }),
               paymentIntentId,
-              paymentStatus: 'authorized',
+              paymentStatus: hold?.holdDeferred ? 'hold_scheduled' : 'authorized',
               status: 'pending',
               state: 'pending',
               distance: raw.distance || null,
@@ -3922,7 +3936,10 @@ export function RiderDetailReference() {
             // Only navigate to confirmed screen after the booking is persisted
             router.replace({
               pathname: '/(rider)/booking-confirmed',
-              params: { rideId: targetPostingId, driverId: ride.driverId || '', driverName: ride.driverName || '', ridePostingRequestId: reqDocId },
+              params: {
+                rideId: targetPostingId, driverId: ride.driverId || '', driverName: ride.driverName || '', ridePostingRequestId: reqDocId,
+                ...(hold?.holdDeferred ? { holdAt: hold.holdAt || 'later' } : {}),
+              },
             } as any);
           } catch (e: any) {
             // Booking creation failed — void the authorized payment so the rider is not charged
@@ -3944,7 +3961,7 @@ export function RiderDetailReference() {
 export function RiderConfirmedReference() {
   const { colors } = useAppTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const { rideId, driverId: driverIdParam, driverName: driverNameParam, ridePostingRequestId: ridePostingRequestIdParam } = useLocalSearchParams<{ rideId?: string; driverId?: string; driverName?: string; ridePostingRequestId?: string }>();
+  const { rideId, driverId: driverIdParam, driverName: driverNameParam, ridePostingRequestId: ridePostingRequestIdParam, holdAt: holdAtParam } = useLocalSearchParams<{ rideId?: string; driverId?: string; driverName?: string; ridePostingRequestId?: string; holdAt?: string }>();
   const insets = useSafeAreaInsets();
 
   const [loading, setLoading]       = useState(true);
@@ -4076,7 +4093,7 @@ export function RiderConfirmedReference() {
               dateLabel ? ['When', dateLabel] : null,
               ['Driver', [firstName, driverRating != null ? `★ ${driverRating.toFixed(2)}` : null].filter(Boolean).join('  ')],
               seats != null ? ['Seats available', `${seats}`] : null,
-              price != null ? ['Charged', `$${price.toFixed(2)}`] : null,
+              price != null ? ['Ride total', `$${price.toFixed(2)}`] : null,
             ].filter((row): row is string[] => Boolean(row)).map(([label, value]) => (
               <View key={label as string} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
                 <RNText style={{ fontSize: 13, color: colors.textSecondary, fontWeight: '500' }}>{label}</RNText>
@@ -4086,7 +4103,9 @@ export function RiderConfirmedReference() {
           </View>
 
           <RNText style={{ fontSize: 12, color: colors.textSecondary, textAlign: 'center', marginTop: 14, lineHeight: 18 }}>
-            Payment is authorized now and only captured after your ride is completed.
+            {holdAtParam
+              ? `${deferredHoldText({ holdDeferred: true, holdAt: holdAtParam === 'later' ? null : holdAtParam })} It's a hold, not a charge: you're only charged once the ride is complete.`
+              : HOLD_EXPLAINER}
           </RNText>
         </ScrollView>
 

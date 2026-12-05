@@ -16,7 +16,8 @@ export type CheckoutBooking =
   // offeredFare: the rider is offering their own price instead of the listed one.
   | { type: 'ride_posting'; ridePostingId: string; offeredFare?: number }
   | { type: 'ride_offer'; offerId: string }
-  | { type: 'new_request'; fare: number };
+  // date/time: when the ride is, so the server can wait to hold the card until 72h before.
+  | { type: 'new_request'; fare: number; date?: string; time?: string };
 
 /** Promo applied to a checkout: a typed code, or a saved (claimed) offer. */
 export type PromoSelection = { promoCode: string } | { promotionId: string };
