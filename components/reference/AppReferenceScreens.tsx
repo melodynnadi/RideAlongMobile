@@ -1774,7 +1774,7 @@ function RateTripReferenceInner() {
               {"You've "}<RNText style={{ fontFamily: RATE_FONT, color: colors.primary, fontStyle: 'italic' }}>arrived.</RNText>
             </RNText>
             <RNText style={{ fontSize: 15, color: colors.textSecondary, fontWeight: '500', marginTop: 6 }}>
-              Rate {firstName} to wrap up.
+              Rate your {role === 'driver' ? 'rider' : 'driver'} {firstName} to wrap up.
             </RNText>
 
             {/* Avatar */}
