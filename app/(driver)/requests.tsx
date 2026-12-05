@@ -35,6 +35,7 @@ import { getDownloadURL, ref as storageRef } from 'firebase/storage';
 import { Ionicons } from '@expo/vector-icons';
 import { DriverBottomNav } from '@/components/DriverBottomNav';
 import { requestShareUrl, shareWithLink } from '@/services/shareLinks';
+import { promptRideOffer } from '@/services/offerPrompt';
 import { DRIVER_REQUESTS_TIPS, useTipTarget, useTourScroller, withFeatureTour } from '@/components/tips/FeatureTour';
 import { RideFiltersModal } from '@/components/RideFiltersModal';
 import { getDefaultFilters, filterRides as applyRideFilters, hasActiveFilters, type RideFilterOptions } from '@/utils/rideFilters';
@@ -507,17 +508,6 @@ function RequestsInboxScreen() {
     priceOpen: { color: colors.textSecondary, fontSize: 16, lineHeight: 22, fontWeight: '700' },
     priceCaption: { color: colors.textSecondary, fontSize: 8, lineHeight: 11, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6 },
     actions: { flexDirection: 'row', alignItems: 'center', gap: 9, marginTop: 12 },
-    declineBtn: {
-      flex: 1,
-      minHeight: 46,
-      borderRadius: 23,
-      borderWidth: 1,
-      borderColor: colors.border,
-      backgroundColor: colors.bgCard,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    declineBtnText: { color: colors.textPrimary, fontSize: 14, fontWeight: '700' },
     offerBtn: {
       flex: 1,
       minHeight: 46,
@@ -1106,20 +1096,24 @@ function RequestsInboxScreen() {
 
         {!isConfirmed && (
           <View style={s.actions}>
-            <TouchableOpacity
-              style={s.declineBtn}
-              onPress={() => {
-                setOpenItems((prev) => prev.filter((r) => r.id !== item.id));
-                setItems((prev) => prev.filter((r) => r.id !== item.id));
-              }}
-            >
-              <Text style={s.declineBtnText}>Decline</Text>
-            </TouchableOpacity>
+            {/* No "Decline": it only hid the card on this phone until the next reload and told
+                the rider nothing. Drivers just don't offer on requests they don't want. */}
             <TouchableOpacity
               ref={index === 0 ? tipOfferRef : undefined}
               style={[s.offerBtn, isOffered && s.disabled]}
               disabled={isOffered}
-              onPress={() => offerOnRequest(item)}
+              onPress={() => {
+                // A plain offer at the rider's price; a different price only via "Ask for a different price".
+                const limits = proposalLimits(item.distanceMiles, item.seats, 'driver');
+                promptRideOffer({
+                  riderName: displayName,
+                  price: item.price,
+                  min: limits.min,
+                  max: limits.max,
+                  onOffer: (amount) => void offerOnRequest(item, amount),
+                  onAskDifferentPrice: () => void offerOnRequest(item),
+                });
+              }}
             >
               <Text style={s.offerBtnText}>{wasDeclined ? 'Offer again' : isOffered ? 'Ride offered ✓' : 'Offer ride'}</Text>
             </TouchableOpacity>
@@ -1229,8 +1223,8 @@ function RequestsInboxScreen() {
           <PriceOfferModal
             visible={!!offerItem}
             onClose={() => setOfferItem(null)}
-            title="Offer a ride"
-            subtitle="Offer to drive this rider at their price, or suggest your own. The rider then accepts or declines."
+            title="Choose your price"
+            subtitle="Pick the price you'd drive this rider for. They can accept or decline."
             referenceLabel="Rider's price"
             referenceAmount={Number(offerItem?.price) || 0}
             min={limits.min}

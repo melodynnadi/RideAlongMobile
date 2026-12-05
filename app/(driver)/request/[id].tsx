@@ -22,6 +22,7 @@ import { createRoleNotification } from '@/src/services/notificationRecords';
 import { PriceOfferModal } from '@/components/PriceOfferModal';
 import { formatMoney, proposalLimits } from '@/services/offers';
 import { requestShareUrl, shareWithLink } from '@/services/shareLinks';
+import { promptRideOffer } from '@/services/offerPrompt';
 
 type MyOffer = { id: string; status: string; offerPrice: number | null };
 
@@ -730,7 +731,19 @@ export default function RequestDeepLinkScreen() {
               );
             }
             return (
-              <TouchableOpacity style={[s.btn, { backgroundColor: colors.primary, opacity: submitting ? 0.7 : 1 }]} onPress={() => setPriceModalOpen(true)} disabled={submitting} activeOpacity={0.85}>
+              <TouchableOpacity
+                style={[s.btn, { backgroundColor: colors.primary, opacity: submitting ? 0.7 : 1 }]}
+                onPress={() => promptRideOffer({
+                  riderName,
+                  price,
+                  min: limits.min,
+                  max: limits.max,
+                  onOffer: (amount) => void sendOffer(amount),
+                  onAskDifferentPrice: () => setPriceModalOpen(true),
+                })}
+                disabled={submitting}
+                activeOpacity={0.85}
+              >
                 <Text style={s.btnText}>{submitting ? 'Sending…' : myOffer?.status === 'rejected' ? 'Offer a Ride Again' : 'Offer a Ride'}</Text>
               </TouchableOpacity>
             );
@@ -740,8 +753,8 @@ export default function RequestDeepLinkScreen() {
         <PriceOfferModal
           visible={priceModalOpen}
           onClose={() => setPriceModalOpen(false)}
-          title="Offer a ride"
-          subtitle="Offer to drive this rider at their price, or suggest your own. The rider then accepts or declines."
+          title="Choose your price"
+          subtitle="Pick the price you'd drive this rider for. They can accept or decline."
           referenceLabel="Rider's price"
           referenceAmount={Number(price) || 0}
           min={limits.min}
