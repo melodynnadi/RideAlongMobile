@@ -10,6 +10,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { pickAndUploadAvatar } from '@/services/avatarUpload';
 import { loadRiderAccount, RiderAccountProfile, saveRiderAccount } from '@/services/riderAccount';
+import { firstSocialError } from '@/services/socialLinks';
+import { SocialLinksEditor } from '@/components/SocialLinks';
 import { useAuthStore } from '@/stores/authStore';
 import { firebaseAuth, getApiBaseUrl } from '@/constants/services';
 import { deleteMyAccount } from '@/services/accountDeletion';
@@ -193,6 +195,11 @@ export default function RiderAccountScreen() {
       Alert.alert('University required', 'Enter your current university.');
       return;
     }
+    const socialError = firstSocialError(profile.socials);
+    if (socialError) {
+      Alert.alert('Check your social media', socialError);
+      return;
+    }
     setSaving(true);
     try {
       await persist();
@@ -326,6 +333,11 @@ export default function RiderAccountScreen() {
                   />
                   <Text style={styles.fieldNote}>{profile.about.length}/240 characters</Text>
                 </View>
+              </View>
+
+              <View style={styles.section}>
+                <Text style={styles.sectionTitle}>Social media</Text>
+                <SocialLinksEditor value={profile.socials} onChange={(socials) => setProfile({ ...profile, socials })} />
               </View>
 
               <View style={styles.section}>

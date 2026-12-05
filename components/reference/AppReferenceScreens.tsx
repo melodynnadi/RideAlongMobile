@@ -22,7 +22,9 @@ import { usePaymentStore } from '@/stores/paymentStore';
 import { usePreferencesStore } from '@/stores/preferencesStore';
 import { useEmergencyContactsStore } from '@/stores/emergencyContactsStore';
 import { firebaseAuth, firestore } from '@/constants/services';
-import { useTipTarget } from '@/components/tips/FeatureTour';import { AddCardModal } from '@/components/AddCardModal';
+import { useTipTarget } from '@/components/tips/FeatureTour';
+import { hasSocials, readSocials } from '@/services/socialLinks';
+import { SocialLinksRow } from '@/components/SocialLinks';import { AddCardModal } from '@/components/AddCardModal';
 import { deleteMessageThread, getDeleteMessageThreadErrorMessage } from '@/services/messageThreadsService';
 import { canSendMessages, isTerminalStatus, MESSAGING_DISABLED_MESSAGE } from '@/constants/rideStatusConstants';
 import { resolveChatAvailability, getOrCreateRideChat } from '@/src/services/chatAvailability';
@@ -1353,6 +1355,7 @@ function DriverPublicProfileReferenceInner() {
   const seats = vi?.seats || driver?.vehicleSeats || driver?.numSeats || '';
   const bio = driver?.bio || driver?.about || driver?.description || pi?.bio || pi?.about || '';
   const university = driver?.university || pi?.university || driver?.school || pi?.school || '';
+  const driverSocials = readSocials(driver);
 
   const prefRows: { icon: string; label: string; value: string }[] = [
     driver?.talkativeness && { icon: 'chatbubble-outline', label: 'Conversation', value: driver.talkativeness },
@@ -1460,6 +1463,16 @@ function DriverPublicProfileReferenceInner() {
               <Text style={{ color: MUT, fontSize: 10, fontWeight: '800', letterSpacing: 1.5, marginBottom: 8 }}>ABOUT</Text>
               <View style={{ backgroundColor: colors.bgCard, borderRadius: 18, borderWidth: 1, borderColor: BDR, padding: 16, marginBottom: 20 }}>
                 <Text style={{ color: DNVY, fontSize: 14, lineHeight: 21 }}>{bio}</Text>
+              </View>
+            </>
+          ) : null}
+
+          {/* Social media */}
+          {hasSocials(driverSocials) ? (
+            <>
+              <Text style={{ color: MUT, fontSize: 10, fontWeight: '800', letterSpacing: 1.5, marginBottom: 8 }}>SOCIAL MEDIA</Text>
+              <View style={{ marginBottom: 20 }}>
+                <SocialLinksRow socials={driverSocials} />
               </View>
             </>
           ) : null}

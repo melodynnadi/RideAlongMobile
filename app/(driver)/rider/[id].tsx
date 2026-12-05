@@ -11,6 +11,8 @@ import { collection, doc, getDoc, getDocs, onSnapshot, query, where } from 'fire
 import { getDownloadURL, ref as storageRef } from 'firebase/storage';
 
 import { useAppTheme } from '@/hooks/ThemeContext';
+import { hasSocials, readSocials } from '@/services/socialLinks';
+import { SocialLinksRow } from '@/components/SocialLinks';
 
 async function resolveAvatarUrl(raw: string | null | undefined): Promise<string | null> {
   if (!raw || !raw.trim()) return null;
@@ -499,6 +501,16 @@ export default function RiderProfilePage() {
               </TouchableOpacity>
             ) : null}
           </View>
+
+          {/* ── Social media ── */}
+          {hasSocials(readSocials(rider)) && (
+            <>
+              <Text style={s.sectionLabel}>SOCIAL MEDIA</Text>
+              <View style={{ marginBottom: 20 }}>
+                <SocialLinksRow socials={readSocials(rider)} />
+              </View>
+            </>
+          )}
 
           {/* ── Ratings breakdown ── */}
           {totalReviews > 0 && (

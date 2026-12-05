@@ -22,6 +22,8 @@ import { router } from 'expo-router';
 import { firebaseAuth, firestore, getApiBaseUrl } from '@/constants/services';
 import { EmailAuthProvider, reauthenticateWithCredential } from 'firebase/auth';
 import { doc, getDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { firstSocialError, readSocials, socialsForSave, type SocialHandles } from '@/services/socialLinks';
+import { SocialLinksEditor } from '@/components/SocialLinks';
 import { deleteMyAccount } from '@/services/accountDeletion';
 import {
   sendPhoneOTP,
@@ -59,6 +61,7 @@ export default function AccountSettingsScreen() {
   const [university, setUniversity]   = useState('');
   const [major, setMajor]             = useState('');
   const [about, setAbout]             = useState('');
+  const [socials, setSocials]         = useState<SocialHandles>({});
 
   const [originalPhone, setOriginalPhone] = useState('');
   const [pendingPhone, setPendingPhone]   = useState('');
@@ -120,6 +123,7 @@ export default function AccountSettingsScreen() {
           riderData?.major || riderData?.personalInfo?.major || ''
         );
         setAbout(data.about || data.bio || data.description || data.personalInfo?.about || data.personalInfo?.bio || '');
+        setSocials(readSocials(data, riderData));
       }
     } catch { Alert.alert('Error', 'Failed to load your account information'); }
     finally { setLoading(false); }
@@ -127,6 +131,8 @@ export default function AccountSettingsScreen() {
 
   const handleSaveChanges = async () => {
     if (!fullName.trim()) { Alert.alert('Validation Error', 'Please enter your full name'); return; }
+    const socialError = firstSocialError(socials);
+    if (socialError) { Alert.alert('Check your social media', socialError); return; }
     if (phoneNumber !== originalPhone) { setPendingPhone(phoneNumber); startOTPVerification(phoneNumber); }
     else await saveProfileData();
   };
@@ -210,6 +216,8 @@ export default function AccountSettingsScreen() {
       const sharedFields = {
         dateOfBirth: dateOfBirth.trim(), DOB: dateOfBirth.trim(),
         university: university.trim(), major: major.trim(),
+        // Same handles on both profiles, so riders and drivers see them either way.
+        socials: socialsForSave(socials),
       };
 
       const driverUpdate = {
@@ -361,6 +369,11 @@ export default function AccountSettingsScreen() {
                 />
                 <Text style={s.fieldHint}>{about.length}/240 characters</Text>
               </Field>
+            </View>
+
+            <Text style={s.sectionLabel}>Social media</Text>
+            <View style={{ marginBottom: 24 }}>
+              <SocialLinksEditor value={socials} onChange={setSocials} />
             </View>
 
             <TouchableOpacity

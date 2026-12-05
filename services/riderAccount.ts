@@ -2,6 +2,7 @@ import { updateProfile } from 'firebase/auth';
 import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 
 import { firebaseAuth, firestore } from '@/constants/services';
+import { readSocials, socialsForSave, type SocialHandles } from '@/services/socialLinks';
 
 export type RiderAccountProfile = {
   firstName: string;
@@ -11,6 +12,7 @@ export type RiderAccountProfile = {
   university: string;
   major: string;
   about: string;
+  socials: SocialHandles;
   avatarUrl?: string;
 };
 
@@ -46,6 +48,7 @@ export async function loadRiderAccount(): Promise<RiderAccountProfile> {
     university: value(rider.university, rider.universityData?.name, shared.university, shared.universityData?.name),
     major: value(rider.major, rider.personalInfo?.major, shared.major, shared.personalInfo?.major),
     about: value(rider.about, rider.bio, rider.description, shared.about, shared.bio, shared.description),
+    socials: readSocials(rider, shared),
     // Do NOT fall back to user.photoURL — auth.currentUser.photoURL is shared across roles
     // and could return the driver's photo. Each role's photo lives only in its own collection.
     avatarUrl: value(rider.avatarUrl, rider.photoURL, rider.profilePicture, shared.avatarUrl) || undefined,
@@ -63,6 +66,7 @@ export async function saveRiderAccount(profile: Omit<RiderAccountProfile, 'email
   const university = profile.university.trim();
   const major = profile.major.trim();
   const about = profile.about.trim();
+  const socials = socialsForSave(profile.socials);
   const email = user.email || '';
   const common = {
     firstName,
@@ -77,6 +81,7 @@ export async function saveRiderAccount(profile: Omit<RiderAccountProfile, 'email
     about,
     bio: about,
     description: about,
+    socials,
     updatedAt: serverTimestamp(),
   };
 
@@ -87,11 +92,11 @@ export async function saveRiderAccount(profile: Omit<RiderAccountProfile, 'email
     setDoc(doc(firestore, 'users', user.uid), common, { merge: true }),
   ];
 
-  // Sync shared academic fields to driver doc if it exists (dual-role user)
+  // Sync shared academic fields and social handles to driver doc if it exists (dual-role user)
   const driverSnap = await getDoc(doc(firestore, 'drivers', user.uid));
   if (driverSnap.exists()) {
     writes.push(updateDoc(doc(firestore, 'drivers', user.uid), {
-      university, major, updatedAt: serverTimestamp(),
+      university, major, socials, updatedAt: serverTimestamp(),
     }));
   }
 
