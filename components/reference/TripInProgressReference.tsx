@@ -563,7 +563,9 @@ export function RiderTripInProgressReference() {
             <View style={{ backgroundColor: colors.greenDim, borderRadius: 20, borderWidth: 1, borderColor: colors.greenBorder, padding: 20, marginBottom: 16, alignItems: 'center' }}>
               <Ionicons name="checkmark-circle" size={28} color={colors.green} style={{ marginBottom: 10 }} />
               <Text style={{ fontSize: 17, fontWeight: '800', color: colors.textPrimary, marginBottom: 6 }}>Driver marked the ride complete</Text>
-              <Text style={{ fontSize: 14, color: colors.textSecondary, textAlign: 'center', marginBottom: 18 }}>Please confirm you&apos;ve arrived at your destination.</Text>
+              <Text style={{ fontSize: 14, color: colors.textSecondary, textAlign: 'center', marginBottom: 18 }}>
+                Please confirm you&apos;ve arrived at your destination. If you don&apos;t, the ride completes automatically 2 hours after your driver ended it.
+              </Text>
               <TouchableOpacity
                 style={{ backgroundColor: colors.primary, borderRadius: 27, paddingVertical: 14, paddingHorizontal: 32, opacity: confirming ? 0.6 : 1 }}
                 onPress={confirmRideComplete}
