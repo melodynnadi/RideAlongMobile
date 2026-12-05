@@ -22,9 +22,7 @@ import { usePaymentStore } from '@/stores/paymentStore';
 import { usePreferencesStore } from '@/stores/preferencesStore';
 import { useEmergencyContactsStore } from '@/stores/emergencyContactsStore';
 import { firebaseAuth, firestore } from '@/constants/services';
-import { useTipTarget } from '@/components/tips/FeatureTour';
-import { estimateSavings, tripMilesFromRecord } from '@/utils/rideSavings';
-import { AddCardModal } from '@/components/AddCardModal';
+import { useTipTarget } from '@/components/tips/FeatureTour';import { AddCardModal } from '@/components/AddCardModal';
 import { deleteMessageThread, getDeleteMessageThreadErrorMessage } from '@/services/messageThreadsService';
 import { canSendMessages, isTerminalStatus, MESSAGING_DISABLED_MESSAGE } from '@/constants/rideStatusConstants';
 import { resolveChatAvailability, getOrCreateRideChat } from '@/src/services/chatAvailability';
@@ -1029,8 +1027,6 @@ function RiderHistoryReferenceInner() {
     id: string; confirmedRideId?: string; rideRequestId?: string; ridePostingId?: string; driverId?: string;
     driverName: string; driverAvatarUrl?: string; from: string; to: string;
     date: Date | null; price: number; status: string; statusAtFlag?: string; seats: number;
-    /** Trip distance, when the ride, its posting, or its request has locations. */
-    miles: number | null;
   };
   const uid = useAuthStore((state) => state.uid);
   const [rides, setRides] = useState<HistoryRide[]>([]);
@@ -1092,22 +1088,6 @@ function RiderHistoryReferenceInner() {
         }
         const rawPrice = ride.paymentAmount ?? ride.contributionAmount ?? ride.price ?? ride.fare ?? ride.estimatedFare ?? 0;
         const price = typeof rawPrice === 'number' ? rawPrice : Number(String(rawPrice).replace(/[^0-9.-]/g, '')) || 0;
-        // Distance for the "Est. saved" stat: the ride itself, else its posting, else its request.
-        let miles = tripMilesFromRecord(ride);
-        const status = String(ride.status || 'CONFIRMED').toUpperCase();
-        const isCompleted = ['COMPLETED', 'COMPLETE', 'FINISHED'].includes(status)
-          || (status === 'FLAGGED' && String(ride.statusAtFlag || '').toUpperCase() === 'COMPLETED');
-        if (miles == null && isCompleted) {
-          const postingId = textValue(ride.ridePostingId, ride.postingId);
-          const requestId = textValue(ride.rideRequestId, ride.requestId);
-          for (const [coll, id] of [['ridePostings', postingId], ['rideRequests', requestId]] as const) {
-            if (miles != null || !id) continue;
-            try {
-              const snap = await getDoc(doc(firestore, coll, id));
-              if (snap.exists()) miles = tripMilesFromRecord(snap.data());
-            } catch {}
-          }
-        }
         return {
           id: ride.id,
           confirmedRideId: textValue(ride.confirmedRideId) || undefined,
@@ -1124,7 +1104,6 @@ function RiderHistoryReferenceInner() {
           status: String(ride.status || 'CONFIRMED').toUpperCase(),
           statusAtFlag: String(ride.statusAtFlag || '').toUpperCase(),
           seats: Number(ride.seats || ride.passengers || ride.seatCount || 1),
-          miles,
         };
       }));
       if (!active || currentVersion !== version) return;
@@ -1159,10 +1138,6 @@ function RiderHistoryReferenceInner() {
     : allHistoryRides.filter((r) => categoryFor(r) === 'cancelled');
   const completedCount = allHistoryRides.filter((ride) => categoryFor(ride) === 'past').length;
   const cancelledCount = allHistoryRides.filter((ride) => categoryFor(ride) === 'cancelled').length;
-  // Estimated savings vs. a typical rideshare fare, over completed rides with a known distance.
-  const totalSaved = allHistoryRides
-    .filter((ride) => categoryFor(ride) === 'past' && ride.miles != null)
-    .reduce((sum, ride) => sum + estimateSavings(ride.miles as number, ride.price), 0);
   const formatWhen = (date: Date | null) => date
     ? date.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
     : 'Date unavailable';
@@ -1170,19 +1145,6 @@ function RiderHistoryReferenceInner() {
   return (
     <>
       <Phone title="Ride history" back backTarget="/(rider)/profile" compactContent>
-        {/* Stats banner */}
-        <View style={s.riderHistoryStatsRow}>
-          <View style={s.riderHistoryStatCard}>
-            <Text style={s.riderHistoryStatValue}>{completedCount}</Text>
-            <Text style={s.riderHistoryStatLabel}>Completed rides</Text>
-          </View>
-          <View style={s.riderHistoryStatDivider} />
-          <View style={s.riderHistoryStatCard}>
-            <Text style={[s.riderHistoryStatValue, { color: colors.primary }]}>${totalSaved.toFixed(0)}</Text>
-            <Text style={s.riderHistoryStatLabel}>Est. saved vs. rideshare</Text>
-          </View>
-        </View>
-
         {/* Filter tabs */}
         <View style={s.riderHistoryTabRow}>
           {(['all', 'past', 'cancelled'] as const).map((t) => (
@@ -3213,11 +3175,6 @@ function makeStyles(colors: any) {
   navyBtnText: { color: colors.textInverse, fontSize: 13, fontWeight: '700' },
   pastRow: { borderRadius: 15, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.bgCard, padding: 16, fontSize: 13, marginTop: 12, color: colors.textPrimary },
   historyCard: { borderRadius: 18, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.bgCard, padding: 18, marginBottom: 16 },
-  riderHistoryStatsRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 20, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.bgCard, paddingVertical: 15 },
-  riderHistoryStatCard: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  riderHistoryStatDivider: { width: 1, height: 36, backgroundColor: colors.border },
-  riderHistoryStatValue: { color: colors.textPrimary, fontSize: 21, fontWeight: '700', marginBottom: 2 },
-  riderHistoryStatLabel: { color: colors.textSecondary, fontSize: 11, fontWeight: '600', letterSpacing: 0.3 },
   riderHistoryTabRow: { flexDirection: 'row', gap: 8, marginBottom: 16 },
   riderHistoryTab: { paddingHorizontal: 13, paddingVertical: 8, borderRadius: 18, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.bgCard },
   riderHistoryTabActive: { borderColor: colors.primaryBorder, backgroundColor: colors.primaryDim },

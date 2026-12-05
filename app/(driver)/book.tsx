@@ -33,9 +33,7 @@ import EmailTriggerService from '@/services/EmailTriggerService';
 import { authedFetch } from '@/services/authedFetch';
 import { Ionicons } from '@expo/vector-icons';
 import { DriverBottomNav } from '@/components/DriverBottomNav';
-import { DRIVER_OFFER_TIPS, useTipTarget, useTourScroller, withFeatureTour } from '@/components/tips/FeatureTour';
-import { estimateRideshareFare } from '@/utils/rideSavings';
-import { DatePickerModal, TimePickerModal, formatDateLabel } from '@/components/DateTimePickerModals';
+import { DRIVER_OFFER_TIPS, useTipTarget, useTourScroller, withFeatureTour } from '@/components/tips/FeatureTour';import { DatePickerModal, TimePickerModal, formatDateLabel } from '@/components/DateTimePickerModals';
 
 type Coords = { lat: number; lng: number };
 type Suggestion = { description: string; place_id: string; mainText: string; secondaryText: string };
@@ -1374,7 +1372,7 @@ function BookScreen() {
   const priceNum = Number(String(contribution).replace(/[^0-9.]/g, '')) || 0;
   const totalEarnings = priceNum > 0 ? (priceNum * seats).toFixed(2) : null;
   const uberEstimate = distanceMiles && distanceMiles > 0
-    ? estimateRideshareFare(distanceMiles).toFixed(2) : null;
+    ? (distanceMiles * 2.1 + 2.5).toFixed(2) : null;
   const riderSavings = uberEstimate && priceNum > 0
     ? Math.max(0, Number(uberEstimate) - priceNum).toFixed(2) : null;
   const routeIsReady = !!(pickupLocation && dropoffLocation && pickupCoords && dropoffCoords);
