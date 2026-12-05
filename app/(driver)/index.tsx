@@ -478,7 +478,7 @@ function DriverHomeActivityCard({ ride, hasOfferReceived, seatsFilled, pendingRe
     : isConfirmedOnly ? 'CONFIRMED'
     : isWaitingForSeats ? 'WAITING FOR PASSENGERS'
     : (isPosting && hasOfferReceived) ? (requesterInfo?.offeredPrice != null ? 'PRICE OFFER' : 'REQUEST RECEIVED')
-    : isOfferSent ? 'OFFER SENT'
+    : isOfferSent ? 'RIDE OFFERED'
     : prettyStatus(rawStatus).toUpperCase();
   const statusColor = isInProgress ? colors.primary
     : isConfirmedOnly ? '#16A34A'
@@ -3109,7 +3109,7 @@ export default function HomeScreen() {
                   delete next[rideId];
                   return next;
                 });
-                Alert.alert('Offer Cancelled', 'Your offer has been cancelled successfully.');
+                Alert.alert('Ride offer withdrawn', 'The rider will no longer see your offer to drive them.');
               } catch (e) {
                 console.warn('cancelOffer error', e);
                 Alert.alert('Error', 'Failed to cancel offer. Please try again.');
@@ -3665,7 +3665,7 @@ export default function HomeScreen() {
     isConfirmed: boolean, isInProgress: boolean,
   ) => {
     if (isOfferReceived) return { bg: 'rgba(245,158,11,0.15)',  txt: colors.amber, label: 'Offer Received' };
-    if (isOfferSent)     return { bg: 'rgba(59,130,246,0.15)',  txt: COLORS.blue,  label: 'Offer Sent' };
+    if (isOfferSent)     return { bg: 'rgba(59,130,246,0.15)',  txt: COLORS.blue,  label: 'Ride Offered' };
     if (isInProgress)    return { bg: 'rgba(16,185,129,0.15)',  txt: colors.green, label: 'In Progress' };
     if (isConfirmed)     return { bg: 'rgba(16,185,129,0.15)',  txt: colors.green, label: 'Confirmed' };
     if (isPosted)        return { bg: 'rgba(150,170,190,0.12)', txt: colors.textSecondary, label: 'Posted' };
@@ -3779,7 +3779,7 @@ export default function HomeScreen() {
     if (next.type === 'ridePosting') {
       return postingReqByPostingId[next.id] ? 'you received a request!' : 'your ride is posted.';
     }
-    if (status.includes('offer_sent') || status === 'sent') return 'your offer has been sent!';
+    if (status.includes('offer_sent') || status === 'sent') return 'your ride offer is in!';
     if (next.type === 'ridePostingRequest' || status.includes('offer') || status.includes('pending')) return 'you have a ride request!';
 
     return 'your next ride is coming up.';
@@ -4607,8 +4607,8 @@ function prettyStatus(s?: string) {
     posted: 'Posted',
   pending: 'Posted',
     open: 'Posted',
-  'offer sent': 'Offer Sent',
-  'offer_sent': 'Offer Sent',
+  'offer sent': 'Ride Offered',
+  'offer_sent': 'Ride Offered',
     matched: 'Matched',
     'driver-arriving': 'Driver Arriving',
     'in-progress': 'In Progress',

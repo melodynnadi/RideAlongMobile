@@ -693,10 +693,10 @@ function RequestsInboxScreen() {
       const offerRef = await addDoc(collection(firestore, 'rideOffers'), payload);
       setOfferedByReqId((prev) => ({ ...prev, [item.id]: { id: offerRef.id, status: 'pending' } }));
       setOfferItem(null);
-      Alert.alert('Offer sent', `You offered ${formatMoney(amount)}. The rider can accept or decline it.`);
+      Alert.alert('Ride offered', `You offered to drive them for ${formatMoney(amount)}. The rider can accept or decline.`);
     } catch (error) {
       console.warn('offerOnRequest failed', error);
-      Alert.alert('Failed', 'Could not send your offer.');
+      Alert.alert('Failed', 'Could not offer the ride. Please try again.');
     }
   };
 
@@ -1028,7 +1028,7 @@ function RequestsInboxScreen() {
               <Text style={s.riderName} numberOfLines={1}>{displayName}</Text>
               <View style={[s.statusBadge, (isOffered || wasDeclined) && s.statusBadgeOffered]}>
                 <Text style={[s.statusBadgeText, (isOffered || wasDeclined) && s.statusBadgeTextOffered]}>
-                  {wasDeclined ? 'Declined' : isOffered ? 'Sent' : 'New'}
+                  {wasDeclined ? 'Declined' : isOffered ? 'Offered' : 'New'}
                 </Text>
               </View>
             </View>
@@ -1121,7 +1121,7 @@ function RequestsInboxScreen() {
               disabled={isOffered}
               onPress={() => offerOnRequest(item)}
             >
-              <Text style={s.offerBtnText}>{wasDeclined ? 'New offer' : isOffered ? 'Sent ✓' : 'Offer ride'}</Text>
+              <Text style={s.offerBtnText}>{wasDeclined ? 'Offer again' : isOffered ? 'Ride offered ✓' : 'Offer ride'}</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -1229,13 +1229,13 @@ function RequestsInboxScreen() {
           <PriceOfferModal
             visible={!!offerItem}
             onClose={() => setOfferItem(null)}
-            title="Your offer"
-            subtitle="Offer the rider’s price, or counter once with your own. The rider then accepts or declines."
+            title="Offer a ride"
+            subtitle="Offer to drive this rider at their price, or suggest your own. The rider then accepts or declines."
             referenceLabel="Rider's price"
             referenceAmount={Number(offerItem?.price) || 0}
             min={limits.min}
             max={limits.max}
-            confirmLabel="Send offer of {amount}"
+            confirmLabel="Offer ride for {amount}"
             onSubmit={(amount) => (offerItem ? offerOnRequest(offerItem, amount) : undefined)}
           />
         );

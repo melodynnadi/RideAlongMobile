@@ -74,7 +74,7 @@ export const DRIVER_OFFER_TIPS: TourStep[] = [
 
 export const DRIVER_REQUESTS_TIPS: TourStep[] = [
   { id: 'requests-search', title: 'Find riders on your route', body: 'Search by rider, destination, or event, or use filters to narrow the list.' },
-  { id: 'requests-offer', title: 'Offer a ride', body: 'Send the rider’s price, or counter once with your own. They accept or decline.' },
+  { id: 'requests-offer', title: 'Offer a ride', body: 'Offer to drive them at their price, or suggest your own. They accept or decline.' },
 ];
 
 export const DRIVER_EARNINGS_TIPS: TourStep[] = [

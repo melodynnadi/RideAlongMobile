@@ -391,7 +391,7 @@ export default function RequestDeepLinkScreen() {
         recipientRole: 'rider',
         type: 'offer_received',
         title: 'You have a ride offer',
-        message: `${driverName || 'A driver'} offered ${formatMoney(price)} for your ride request.`,
+        message: `${driverName || 'A driver'} offered you a ride for ${formatMoney(price)}.`,
         driverId: user.uid,
         riderId,
         rideRequestId: requestId,
@@ -399,10 +399,10 @@ export default function RequestDeepLinkScreen() {
       }).catch(() => {});
       setAlreadyOffered(true);
       setPriceModalOpen(false);
-      Alert.alert('Offer sent! 🎉', `You offered ${formatMoney(price)}. The rider can accept or decline it.`);
+      Alert.alert('Ride offered! 🎉', `You offered to drive them for ${formatMoney(price)}. The rider can accept or decline.`);
     } catch (e) {
       console.warn('sendOffer error', e);
-      Alert.alert('Failed', 'Could not send your offer. Please try again.');
+      Alert.alert('Failed', 'Could not offer the ride. Please try again.');
     } finally {
       setSubmitting(false);
     }
@@ -410,8 +410,8 @@ export default function RequestDeepLinkScreen() {
 
   const withdrawOffer = () => {
     Alert.alert(
-      'Withdraw offer?',
-      'The rider will no longer see your offer.',
+      'Withdraw your ride offer?',
+      'The rider will no longer see your offer to drive them.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -425,7 +425,7 @@ export default function RequestDeepLinkScreen() {
               setAlreadyOffered(false);
               setOfferDocId(null);
             } catch {
-              Alert.alert('Failed', 'Could not withdraw your offer. Please try again.');
+              Alert.alert('Failed', 'Could not withdraw your ride offer. Please try again.');
             } finally {
               setSubmitting(false);
             }
@@ -498,8 +498,8 @@ export default function RequestDeepLinkScreen() {
       if (listedPrice != null && price != null && bookingOpen) return { icon: 'pricetag-outline', text: `The rider offered ${formatMoney(price)} — you listed ${formatMoney(listedPrice)}. Accept or decline.` };
       return null;
     }
-    if (myOffer?.status === 'pending') return { icon: 'time-outline', text: `You offered ${formatMoney(myOffer.offerPrice)}. Waiting for the rider.` };
-    if (myOffer?.status === 'rejected') return { icon: 'close-circle-outline', text: `The rider declined your ${formatMoney(myOffer.offerPrice)} offer. You can send a new one.` };
+    if (myOffer?.status === 'pending') return { icon: 'time-outline', text: `You offered this rider a ride for ${formatMoney(myOffer.offerPrice)}. Waiting for them to accept.` };
+    if (myOffer?.status === 'rejected') return { icon: 'close-circle-outline', text: `The rider declined your ride offer (${formatMoney(myOffer.offerPrice)}). You can offer again.` };
     return null;
   })();
 
@@ -724,14 +724,14 @@ export default function RequestDeepLinkScreen() {
                     <Text style={[s.btnText, { color: colors.textPrimary }]}>Message Rider</Text>
                   </TouchableOpacity>
                   <TouchableOpacity style={[s.btn, { backgroundColor: colors.textPrimary, flex: 1, opacity: submitting ? 0.6 : 1 }]} onPress={withdrawOffer} disabled={submitting} activeOpacity={0.8}>
-                    <Text style={s.btnText}>{submitting ? 'Withdrawing…' : 'Withdraw Offer'}</Text>
+                    <Text style={s.btnText}>{submitting ? 'Withdrawing…' : 'Withdraw Ride Offer'}</Text>
                   </TouchableOpacity>
                 </View>
               );
             }
             return (
               <TouchableOpacity style={[s.btn, { backgroundColor: colors.primary, opacity: submitting ? 0.7 : 1 }]} onPress={() => setPriceModalOpen(true)} disabled={submitting} activeOpacity={0.85}>
-                <Text style={s.btnText}>{submitting ? 'Sending…' : myOffer?.status === 'rejected' ? 'Send a New Offer' : 'Send an Offer'}</Text>
+                <Text style={s.btnText}>{submitting ? 'Sending…' : myOffer?.status === 'rejected' ? 'Offer a Ride Again' : 'Offer a Ride'}</Text>
               </TouchableOpacity>
             );
           })()}
@@ -740,13 +740,13 @@ export default function RequestDeepLinkScreen() {
         <PriceOfferModal
           visible={priceModalOpen}
           onClose={() => setPriceModalOpen(false)}
-          title="Your offer"
-          subtitle="Offer the rider’s price, or counter once with your own. The rider then accepts or declines."
+          title="Offer a ride"
+          subtitle="Offer to drive this rider at their price, or suggest your own. The rider then accepts or declines."
           referenceLabel="Rider's price"
           referenceAmount={Number(price) || 0}
           min={limits.min}
           max={limits.max}
-          confirmLabel="Send offer of {amount}"
+          confirmLabel="Offer ride for {amount}"
           onSubmit={(amount) => sendOffer(amount)}
         />
       </SafeAreaView>
