@@ -56,7 +56,7 @@ export function acceptOfferPrompt(opts: { driverName?: string | null; offerPrice
   if (opts.reuse) {
     return {
       title: 'Accept this ride?',
-      message: `${who} will drive you${priceText}. We'll use the hold already on your card from when you posted, so there's nothing new to pay.\n\n${HOLD_EXPLAINER}`,
+      message: `${who} will drive you${priceText}.\n\n${HOLD_EXPLAINER}`,
       confirmLabel: 'Accept ride',
     };
   }
