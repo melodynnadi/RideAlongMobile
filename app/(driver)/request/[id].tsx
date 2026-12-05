@@ -7,7 +7,6 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   StyleSheet,
-  Share,
   Alert,
   StatusBar,
 } from 'react-native';
@@ -22,6 +21,7 @@ import { getOrCreateRideChat } from '@/src/services/chatAvailability';
 import { createRoleNotification } from '@/src/services/notificationRecords';
 import { PriceOfferModal } from '@/components/PriceOfferModal';
 import { formatMoney, proposalLimits } from '@/services/offers';
+import { requestShareUrl, shareWithLink } from '@/services/shareLinks';
 
 type MyOffer = { id: string; status: string; offerPrice: number | null };
 
@@ -109,8 +109,14 @@ function fmtDate(val: any): string {
 function fmtTime(val: any): string {
   if (!val) return '';
   try {
-    if (typeof val === 'string' && /^\d{1,2}:\d{2}/.test(val)) {
-      const [h, m] = val.split(':').map(Number);
+    // "18:00" (24-hour) or "6:00 PM" (already 12-hour; requests store it this way)
+    const t = typeof val === 'string' ? val.trim().match(/^(\d{1,2}):(\d{2})\s*([AaPp][Mm])?/) : null;
+    if (t) {
+      let h = Number(t[1]);
+      const m = Number(t[2]);
+      const marker = t[3]?.toUpperCase();
+      if (marker === 'PM' && h < 12) h += 12;
+      if (marker === 'AM' && h === 12) h = 0;
       const ampm = h >= 12 ? 'PM' : 'AM';
       return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${ampm}`;
     }
@@ -329,16 +335,15 @@ export default function RequestDeepLinkScreen() {
 
   const shareRequest = async () => {
     if (!requestId) return;
-    const p = new URLSearchParams();
     const n = (riderProfile?.name || request?.userName || request?.riderName || request?.requesterName || '').split(' ')[0];
-    if (n) p.set('name', n);
     const from = request?.pickupAddress || request?.pickup || request?.pickupLocation?.address || request?.from || '';
     const to   = request?.dropoffAddress || request?.dropoff || request?.dropoffLocation?.address || request?.to || '';
-    if (from) p.set('from', from);
-    if (to) p.set('to', to);
-    const qs  = p.toString();
-    const url = `https://ridealongapp.com/request/${requestId}${qs ? `?${qs}` : ''}`;
-    await Share.share({ message: `There's a ride request on RideAlong! ${url}`, url }).catch(() => {});
+    const text = [
+      n ? `${n} needs a ride on RideAlong!` : 'Ride request on RideAlong!',
+      from ? `From: ${from}` : null,
+      to ? `To: ${to}` : null,
+    ].filter(Boolean).join('\n');
+    await shareWithLink(text, requestShareUrl(requestId));
   };
 
   const sendOffer = async (offerAmount: number) => {

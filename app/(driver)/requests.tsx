@@ -12,7 +12,6 @@ import {
   ScrollView,
   Linking,
   StatusBar,
-  Share,
 } from 'react-native';
 import { Image } from 'expo-image';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -35,6 +34,7 @@ import {
 import { getDownloadURL, ref as storageRef } from 'firebase/storage';
 import { Ionicons } from '@expo/vector-icons';
 import { DriverBottomNav } from '@/components/DriverBottomNav';
+import { requestShareUrl, shareWithLink } from '@/services/shareLinks';
 import { DRIVER_REQUESTS_TIPS, useTipTarget, useTourScroller, withFeatureTour } from '@/components/tips/FeatureTour';
 import { RideFiltersModal } from '@/components/RideFiltersModal';
 import { getDefaultFilters, filterRides as applyRideFilters, hasActiveFilters, type RideFilterOptions } from '@/utils/rideFilters';
@@ -991,7 +991,7 @@ function RequestsInboxScreen() {
       item.time ? `Time: ${item.time}` : null,
       item.price ? `Contribution: $${Math.round(item.price)}` : null,
     ].filter(Boolean).join('\n');
-    await Share.share({ message: parts }).catch(() => {});
+    await shareWithLink(parts, requestShareUrl(item.id));
   };
 
   const renderItem = ({ item, index }: { item: InboxItem; index: number }) => {

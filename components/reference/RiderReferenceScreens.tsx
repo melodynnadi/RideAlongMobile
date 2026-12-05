@@ -11,6 +11,7 @@ import { AndroidBottomSpacer, useBottomNavExtra, useBottomNavOffset } from '@/co
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { firebaseAuth, firestore, GOOGLE_MAPS_API_KEY } from '@/constants/services';
+import { rideShareUrl, shareWithLink } from '@/services/shareLinks';
 import { FeatureTourProvider, RIDER_HOME_TIPS, useTipTarget, useTourScroller } from '@/components/tips/FeatureTour';
 import { PaymentModal } from '@/components/PaymentModal';
 import { PriceOfferModal } from '@/components/PriceOfferModal';
@@ -2568,7 +2569,7 @@ export function RiderAvailableReference() {
       ride.date ? `Date: ${ride.date.toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : null,
       `Price: $${Math.round(ride.price)} per seat`,
     ].filter(Boolean).join('\n');
-    await Share.share({ message: parts }).catch(() => {});
+    await shareWithLink(parts, rideShareUrl(ride.id));
   };
 
   const visibleRidePool = useMemo(
@@ -3559,7 +3560,7 @@ export function RiderDetailReference() {
       ride.date ? `Date: ${ride.date.toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : null,
       `Price: $${ride.price.toFixed(2)} per seat`,
     ].filter(Boolean).join('\n');
-    await Share.share({ message: parts }).catch(() => {});
+    await shareWithLink(parts, rideShareUrl(ride.id));
   };
   return (
     <>
