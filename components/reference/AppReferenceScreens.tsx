@@ -576,7 +576,19 @@ function RiderRequestsReferenceInner() {
   const [leavingWaitlistId, setLeavingWaitlistId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const loadedRef = React.useRef(false);
-  const markLoaded = React.useCallback(() => { if (!loadedRef.current) { loadedRef.current = true; setLoading(false); } }, []);
+  // The page combines two lists (ride requests and seat requests on drivers' rides). Stop the
+  // spinner once both have answered, or as soon as either has something to show, so the
+  // "no requests" message doesn't flash while the other list is still loading.
+  const answeredRef = React.useRef({ requests: false, posting: false });
+  const finishLoading = React.useCallback(() => { if (!loadedRef.current) { loadedRef.current = true; setLoading(false); } }, []);
+  const markLoaded = React.useCallback((source: 'requests' | 'posting', hasItems: boolean) => {
+    answeredRef.current[source] = true;
+    if (hasItems || (answeredRef.current.requests && answeredRef.current.posting)) finishLoading();
+  }, [finishLoading]);
+  useEffect(() => {
+    const giveUp = setTimeout(finishLoading, 10000); // e.g. offline
+    return () => clearTimeout(giveUp);
+  }, [finishLoading]);
 
   useEffect(() => {
     if (!uid) return;
@@ -641,12 +653,13 @@ function RiderRequestsReferenceInner() {
     await acceptOffer(offer, request, paymentIntentId);
   };
 
-  useEffect(() => uid ? subscribeRiderRequests(uid, (data) => { setRequests(data); markLoaded(); }) : undefined, [uid, markLoaded]);
+  useEffect(() => uid ? subscribeRiderRequests(uid, (data, { ready }) => { setRequests(data); if (ready || data.length > 0) markLoaded('requests', data.length > 0); }) : undefined, [uid, markLoaded]);
 
   useEffect(() => {
     if (!uid) return;
     const q = query(collection(firestore, 'ridePostingRequests'), where('riderId', '==', uid));
-    return onSnapshot(q, (snap) => {
+    // includeMetadataChanges: also hear the server's answer when it matches the (empty) cache.
+    return onSnapshot(q, { includeMetadataChanges: true }, (snap) => {
       const items: MobileRideRequest[] = snap.docs.map((d) => {
         const r = d.data() as any;
         const rawDate = r.date || '';
@@ -671,7 +684,7 @@ function RiderRequestsReferenceInner() {
       });
       const now = Date.now();
       const activeStatuses = new Set(['pending','open','posted','offer','offer_received','accepted','confirmed','matched','in_progress','in-progress']);
-      setPostingRequests(items.filter((item) => {
+      const active = items.filter((item) => {
         if (!activeStatuses.has(item.status)) return false;
         // Drop past-dated items regardless of cache state
         if (item.date) {
@@ -679,14 +692,16 @@ function RiderRequestsReferenceInner() {
           if (endOfDay.getTime() < now) return false;
         }
         return true;
-      }));
-      markLoaded();
+      });
+      setPostingRequests(active);
+      // An empty answer from the phone's cache doesn't count; wait for the server.
+      if (!snap.metadata.fromCache || active.length > 0) markLoaded('posting', active.length > 0);
     }, (error) => {
       setPostingRequests([]);
-      markLoaded();
+      markLoaded('posting', false);
       console.warn('[RiderRequestsReference] ridePostingRequests listener error:', error);
     });
-  }, [uid]);
+  }, [uid, markLoaded]);
 
   // Subscribe to pending offers for this rider so we can show driver info inline
   useEffect(() => {

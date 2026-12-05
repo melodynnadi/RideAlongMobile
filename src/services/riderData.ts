@@ -489,7 +489,12 @@ export function subscribeRiderConfirmedRides(uid: string, onData: (rides: Mobile
   );
 }
 
-export function subscribeRiderRequests(uid: string, onData: (requests: MobileRideRequest[]) => void): Unsubscribe {
+/**
+ * `meta.ready` is true once both queries have answered from the server (or failed), so a
+ * screen can tell "no requests" apart from "still loading" (early answers can come from an
+ * empty local cache).
+ */
+export function subscribeRiderRequests(uid: string, onData: (requests: MobileRideRequest[], meta: { ready: boolean }) => void): Unsubscribe {
   const toCard = (item: QueryDocumentSnapshot<DocumentData>): MobileRideRequest => {
     const data = item.data();
     const parsedDate = toDate(data.requestedTime || data.pickupTime || data.scheduledTime || data.createdAt);
@@ -513,29 +518,35 @@ export function subscribeRiderRequests(uid: string, onData: (requests: MobileRid
   const seen = new Map<string, MobileRideRequest>();
   let snapshotA: MobileRideRequest[] = [];
   let snapshotB: MobileRideRequest[] = [];
+  let serverA = false;
+  let serverB = false;
 
   const merge = () => {
     seen.clear();
     [...snapshotA, ...snapshotB].forEach((r) => seen.set(r.id, r));
     const merged = Array.from(seen.values());
     merged.sort((a, b) => (b.date?.getTime() ?? 0) - (a.date?.getTime() ?? 0));
-    onData(merged);
+    onData(merged, { ready: serverA && serverB });
   };
 
   const unsubA = onSnapshot(
     byRiderId,
-    (snap) => { snapshotA = snap.docs.map(toCard); merge(); },
+    { includeMetadataChanges: true },
+    (snap) => { snapshotA = snap.docs.map(toCard); serverA = serverA || !snap.metadata.fromCache; merge(); },
     (error) => {
       snapshotA = [];
+      serverA = true;
       merge();
       handleSnapshotError('subscribeRiderRequests:riderId', error);
     },
   );
   const unsubB = onSnapshot(
     byUserId,
-    (snap) => { snapshotB = snap.docs.map(toCard); merge(); },
+    { includeMetadataChanges: true },
+    (snap) => { snapshotB = snap.docs.map(toCard); serverB = serverB || !snap.metadata.fromCache; merge(); },
     (error) => {
       snapshotB = [];
+      serverB = true;
       merge();
       handleSnapshotError('subscribeRiderRequests:userId', error);
     },
