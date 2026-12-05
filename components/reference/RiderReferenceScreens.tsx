@@ -13,6 +13,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { firebaseAuth, firestore, GOOGLE_MAPS_API_KEY } from '@/constants/services';
 import { rideShareUrl, shareWithLink } from '@/services/shareLinks';
 import { acceptOfferPrompt, canReuseHold, requestedPrice } from '@/services/rideHolds';
+import { RescheduleControls } from '@/components/RescheduleControls';
 import { hoursUntilRide as hoursUntil, rideStartDate } from '@/utils/rideTime';
 import { FeatureTourProvider, RIDER_HOME_TIPS, useTipTarget, useTourScroller } from '@/components/tips/FeatureTour';
 import { PaymentModal } from '@/components/PaymentModal';
@@ -1239,6 +1240,8 @@ function LiveRideCard({ ride }: { ride: MobileRidePosting }) {
         )}
       </View>
 
+      {!isInProgress ? <RescheduleControls confirmedRideId={ride.id} role="rider" /> : null}
+
       <ReportIssueModal
         visible={reportVisible}
         onClose={() => setReportVisible(false)}
@@ -1763,6 +1766,8 @@ function RiderActivityCard({ request, offerInfo, confirmedRideStatus, confirmedR
           </TouchableOpacity>
         )}
       </View>
+
+      {isConfirmed ? <RescheduleControls confirmedRideId={confirmedRideId} role="rider" /> : null}
 
       {confirmedRideId && (
         <ReportIssueModal

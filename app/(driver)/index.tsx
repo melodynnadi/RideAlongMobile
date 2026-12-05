@@ -41,6 +41,7 @@ import {
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { DriverBottomNav } from '@/components/DriverBottomNav';
 import { DRIVER_HOME_TIPS, FeatureTourProvider, TipTarget, useTipTarget } from '@/components/tips/FeatureTour';
+import { RescheduleControls } from '@/components/RescheduleControls';
 import { DriverHomeUtilityBar } from '@/components/reference/DriverReferenceScreens';
 import { DatePickerModal, TimePickerModal, formatDateLabel } from '@/components/DateTimePickerModals';
 import { createRoleNotification } from '@/src/services/notificationRecords';
@@ -859,6 +860,8 @@ function DriverHomeActivityCard({ ride, hasOfferReceived, seatsFilled, pendingRe
           </>
         )}
       </View>
+
+      {isConfirmedOnly && ride.type !== 'groupRide' ? <RescheduleControls confirmedRideId={ride.confirmedId} role="driver" /> : null}
 
       {ride.confirmedId && (
         <ReportIssueModal
