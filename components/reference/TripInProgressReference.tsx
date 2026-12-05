@@ -470,6 +470,19 @@ export function RiderTripInProgressReference() {
     setConfirming(false);
   };
 
+  // The rider can finish a ride the driver forgot to end. The server completes it 2 hours
+  // later if the driver still doesn't (services/rideSupervision.js on the server).
+  const confirmArrivedEarly = () => {
+    Alert.alert(
+      "Arrived at your destination?",
+      "We'll let your driver know. If they don't end the ride, it completes automatically in 2 hours.",
+      [
+        { text: 'Not yet', style: 'cancel' },
+        { text: "I've arrived", onPress: () => void confirmRideComplete() },
+      ],
+    );
+  };
+
   const isDriverDone = rideStatus === 'DRIVER_COMPLETED' || rideStatus === 'RIDER_COMPLETED';
   const isComplete   = rideStatus === 'COMPLETED';
 
@@ -558,8 +571,31 @@ export function RiderTripInProgressReference() {
             </View>
           )}
 
+          {/* The rider already confirmed; waiting on the driver to end it */}
+          {rideStatus === 'RIDER_COMPLETED' && (
+            <View style={{ backgroundColor: colors.greenDim, borderRadius: 20, borderWidth: 1, borderColor: colors.greenBorder, padding: 20, marginBottom: 16, alignItems: 'center' }}>
+              <Ionicons name="checkmark-circle" size={28} color={colors.green} style={{ marginBottom: 10 }} />
+              <Text style={{ fontSize: 17, fontWeight: '800', color: colors.textPrimary, marginBottom: 6 }}>You&apos;ve arrived</Text>
+              <Text style={{ fontSize: 14, color: colors.textSecondary, textAlign: 'center' }}>
+                Waiting for your driver to end the ride. If they don&apos;t, it completes automatically within 2 hours.
+              </Text>
+            </View>
+          )}
+
+          {/* Ride in progress: the rider can say they've arrived if the driver forgets to end it */}
+          {rideStatus === 'IN_PROGRESS' && (
+            <TouchableOpacity
+              onPress={confirmArrivedEarly}
+              disabled={confirming}
+              style={{ alignSelf: 'center', paddingVertical: 12, paddingHorizontal: 20, marginBottom: 12 }}
+              accessibilityRole="button"
+            >
+              <Text style={{ color: colors.primary, fontSize: 15, fontWeight: '700' }}>{confirming ? 'Confirming…' : "I've arrived"}</Text>
+            </TouchableOpacity>
+          )}
+
           {/* Confirm arrival */}
-          {isDriverDone && !isComplete && (
+          {rideStatus === 'DRIVER_COMPLETED' && (
             <View style={{ backgroundColor: colors.greenDim, borderRadius: 20, borderWidth: 1, borderColor: colors.greenBorder, padding: 20, marginBottom: 16, alignItems: 'center' }}>
               <Ionicons name="checkmark-circle" size={28} color={colors.green} style={{ marginBottom: 10 }} />
               <Text style={{ fontSize: 17, fontWeight: '800', color: colors.textPrimary, marginBottom: 6 }}>Driver marked the ride complete</Text>

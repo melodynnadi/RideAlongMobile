@@ -163,7 +163,10 @@ export async function riderCompleteRide(confirmedRideId: string): Promise<boolea
         const driverId: string | null = rideData.driverId || null;
         const wasPickedUp = rideData.driverPickupConfirmed === true || rideData.riderPickupConfirmed === true;
         const alreadyCaptured = rideData.paymentStatus === 'CAPTURED';
-        if (paymentIntentId && driverId && wasPickedUp && !alreadyCaptured) {
+        // Only once the ride is actually complete (both confirmed, or the server finished it).
+        // A rider confirming before the driver ends the ride must not charge the card yet.
+        const isComplete = String(rideData.status || '').toUpperCase() === 'COMPLETED';
+        if (paymentIntentId && driverId && wasPickedUp && !alreadyCaptured && isComplete) {
           await updateDoc(doc(firestore, 'confirmedRides', confirmedRideId), {
             paymentStatus: 'PENDING',
           }).catch(() => {});
