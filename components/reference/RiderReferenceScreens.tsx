@@ -12,7 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { firebaseAuth, firestore, GOOGLE_MAPS_API_KEY } from '@/constants/services';
 import { rideShareUrl, shareWithLink } from '@/services/shareLinks';
-import { acceptOfferPrompt, canReuseHold } from '@/services/rideHolds';
+import { acceptOfferPrompt, canReuseHold, requestedPrice } from '@/services/rideHolds';
 import { hoursUntilRide as hoursUntil, rideStartDate } from '@/utils/rideTime';
 import { FeatureTourProvider, RIDER_HOME_TIPS, useTipTarget, useTourScroller } from '@/components/tips/FeatureTour';
 import { PaymentModal } from '@/components/PaymentModal';
@@ -1514,11 +1514,14 @@ function RiderActivityCard({ request, offerInfo, confirmedRideStatus, confirmedR
   const isEnRoute   = !!driverEnRoute && isConfirmed && !isInProgress && !isDriverCompleted;
   const statusColor = isDriverCompleted ? colors.primary : isInProgress ? colors.primary : isEnRoute ? colors.primary : isConfirmed ? colors.green : hasOffer ? colors.primary : colors.textSecondary;
   const statusBg    = isDriverCompleted ? colors.primaryDim : isInProgress ? colors.primaryDim : isEnRoute ? colors.primaryDim : isConfirmed ? colors.greenDim : hasOffer ? colors.primaryDim : colors.bgSecondary;
-  const statusLabel = isDriverCompleted ? 'CONFIRM ARRIVAL' : isInProgress ? 'IN PROGRESS' : isEnRoute ? 'DRIVER EN ROUTE' : isConfirmed ? 'CONFIRMED' : hasOffer ? 'OFFER RECEIVED' : 'PENDING';
-  // One line explaining where the price stands.
+  const statusLabel = isDriverCompleted ? 'CONFIRM ARRIVAL' : isInProgress ? 'IN PROGRESS' : isEnRoute ? 'DRIVER EN ROUTE' : isConfirmed ? 'CONFIRMED' : hasOffer ? 'RIDE OFFERED' : 'PENDING';
+  // A note only when the price isn't simply what the rider asked for.
+  const askedPrice = requestedPrice(request.raw || request);
+  const offeredDifferentPrice = hasOffer && (offerInfo?.offerCount ?? 1) === 1 && offerInfo?.offerPrice != null
+    && askedPrice != null && Math.abs(offerInfo.offerPrice - askedPrice) >= 0.01;
   const negotiationText = isConfirmed ? null
-    : hasOffer && (offerInfo?.offerCount ?? 1) === 1 && offerInfo?.offerPrice ? `The driver offered ${formatMoney(offerInfo.offerPrice)}. Accept or decline.`
-    : request._isPostingRequest && request.postedPrice != null ? `You offered ${formatMoney(request.contributionAmount ?? price)} (listed ${formatMoney(request.postedPrice)}). Waiting for the driver.`
+    : offeredDifferentPrice ? `The driver can take you for ${formatMoney(offerInfo!.offerPrice!)} instead of your ${formatMoney(askedPrice!)}.`
+    : request._isPostingRequest && request.postedPrice != null ? `You asked to ride for ${formatMoney(request.contributionAmount ?? price)} (the driver listed ${formatMoney(request.postedPrice)}). Waiting for the driver to respond.`
     : null;
   const showDriverInfo = (isConfirmed || isInProgress || isDriverCompleted) && !!driverName;
 

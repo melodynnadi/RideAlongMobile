@@ -825,7 +825,7 @@ function RiderRequestsReferenceInner() {
           : expired && MATCHED.has(request.status)
           ? 'Completed'
           : hasOffers
-          ? `${offers.length} offer${offers.length === 1 ? '' : 's'} received`
+          ? `${offers.length} ride offer${offers.length === 1 ? '' : 's'}`
           : request.status.includes('offer')
           ? 'Offer received'
           : request.status === 'completed' ? 'Completed'
@@ -867,7 +867,7 @@ function RiderRequestsReferenceInner() {
           {/* Driver offers expanded inline */}
           {hasOffers && (
             <View style={{ marginTop: 12, gap: 8 }}>
-              <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textSecondary, letterSpacing: 0.5, textTransform: 'uppercase', marginBottom: 2 }}>Drivers who offered</Text>
+              <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textSecondary, letterSpacing: 0.5, textTransform: 'uppercase', marginBottom: 2 }}>Drivers who can take you</Text>
               {offers.map((offer) => {
                 const initials = (offer.driverName || 'D').split(/\s+/).map((p) => p[0]).join('').slice(0, 2).toUpperCase();
                 return (
@@ -956,7 +956,7 @@ function RiderRequestsReferenceInner() {
           {/* The rider's own price offer on a driver's posting */}
           {request.raw?.postedPrice != null && request.status === 'pending' ? (
             <Text style={{ marginTop: 10, color: colors.textSecondary, fontSize: 12 }}>
-              Your price offer: {formatMoney(request.price)} (listed {formatMoney(request.raw.postedPrice)}). Waiting for the driver.
+              You asked to ride for {formatMoney(request.price)} (the driver listed {formatMoney(request.raw.postedPrice)}). Waiting for the driver to respond.
             </Text>
           ) : null}
         </View>
