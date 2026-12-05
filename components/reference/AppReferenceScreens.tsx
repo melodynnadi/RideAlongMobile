@@ -22,6 +22,7 @@ import { usePaymentStore } from '@/stores/paymentStore';
 import { usePreferencesStore } from '@/stores/preferencesStore';
 import { useEmergencyContactsStore } from '@/stores/emergencyContactsStore';
 import { firebaseAuth, firestore } from '@/constants/services';
+import { useTipTarget } from '@/components/tips/FeatureTour';
 import { AddCardModal } from '@/components/AddCardModal';
 import { deleteMessageThread, getDeleteMessageThreadErrorMessage } from '@/services/messageThreadsService';
 import { canSendMessages, isTerminalStatus, MESSAGING_DISABLED_MESSAGE } from '@/constants/rideStatusConstants';
@@ -2324,6 +2325,7 @@ export function RiderProfileReference() {
 }
 function RiderProfileReferenceInner() {
   const { colors, s } = useScreenCtx();
+  const tipDriveRef = useTipTarget('profile-drive', { radius: 25 });
   const { role, switchRole } = useAuthStore();
   const uid = firebaseAuth.currentUser?.uid;
   const [profile, setProfile] = useState<RiderProfile | null>(null);
@@ -2408,7 +2410,7 @@ function RiderProfileReferenceInner() {
         </View>
       ) : null}
       {showSwitchBtn ? (
-        <TouchableOpacity style={s.driverSwitchBtn} onPress={handleDriverMode} disabled={roleActionLoading} activeOpacity={0.82}>
+        <TouchableOpacity ref={tipDriveRef} style={s.driverSwitchBtn} onPress={handleDriverMode} disabled={roleActionLoading} activeOpacity={0.82}>
           {roleActionLoading ? (
             <ActivityIndicator color={colors.textInverse} size="small" />
           ) : (

@@ -8,6 +8,7 @@ import { AndroidBottomSpacer } from '@/components/ui/AndroidBottomInset';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useDriverPayouts } from '@/hooks/useDriverPayouts';
+import { DRIVER_EARNINGS_TIPS, useTipTarget, useTourScroller, withFeatureTour } from '@/components/tips/FeatureTour';
 import { AddBankAccountModal } from '@/components/AddBankAccountModal';
 import type { AddBankAccountPayload, BankAccount } from '@/types';
 import { createDashboardLink, createOnboardingLink, instantDeposit, fetchPayouts, type Payout } from '@/src/services/payouts';
@@ -35,8 +36,14 @@ type EarningsSummary = {
   lastPayoutAt?: string | null;
 };
 
-export default function EarningsScreen() {
+export default withFeatureTour(EarningsScreen, 'driver-earnings', DRIVER_EARNINGS_TIPS);
+
+function EarningsScreen() {
   const { colors } = useAppTheme();
+  const scrollRef = useRef<ScrollView>(null);
+  useTourScroller(scrollRef);
+  const tipBalanceRef = useTipTarget('earnings-balance', { radius: 16 });
+  const tipPayoutsRef = useTipTarget('earnings-payouts', { radius: 18 });
   const s = useMemo(() => StyleSheet.create({
     root:        { flex: 1, backgroundColor: colors.bg },
     safe:        { flex: 1 },
@@ -450,6 +457,7 @@ export default function EarningsScreen() {
         ) : (
           <>
             <ScrollView
+              ref={scrollRef}
               showsVerticalScrollIndicator={false}
               contentContainerStyle={s.content}
               refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
@@ -475,7 +483,7 @@ export default function EarningsScreen() {
               </View>
 
               {/* Stats row */}
-              <View style={s.statsRow}>
+              <View ref={tipBalanceRef} collapsable={false} style={s.statsRow}>
                 <View style={s.statCard}>
                   <Text style={[s.statNum, { color: colors.primary }]}>${availableBalance.toFixed(2)}</Text>
                   <Text style={s.statLabel}>Available</Text>
@@ -492,7 +500,7 @@ export default function EarningsScreen() {
 
               {/* Payout status */}
               <Text style={s.sectionLabel}>PAYOUT STATUS</Text>
-              <View style={s.sectionCard}>
+              <View ref={tipPayoutsRef} collapsable={false} style={s.sectionCard}>
                 <View style={s.statusRow}>
                   <View style={[s.statusIcon, isPayoutsEnabled ? s.statusIconEnabled : s.statusIconOff]}>
                     <Ionicons name={isPayoutsEnabled ? 'checkmark' : 'close'} size={16} color={isPayoutsEnabled ? colors.green : colors.textSecondary} />

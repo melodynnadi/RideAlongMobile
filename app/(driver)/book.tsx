@@ -33,6 +33,7 @@ import EmailTriggerService from '@/services/EmailTriggerService';
 import { authedFetch } from '@/services/authedFetch';
 import { Ionicons } from '@expo/vector-icons';
 import { DriverBottomNav } from '@/components/DriverBottomNav';
+import { DRIVER_OFFER_TIPS, useTipTarget, useTourScroller, withFeatureTour } from '@/components/tips/FeatureTour';
 import { DatePickerModal, TimePickerModal, formatDateLabel } from '@/components/DateTimePickerModals';
 
 type Coords = { lat: number; lng: number };
@@ -525,7 +526,9 @@ function SeatsModal({ visible, selected, primaryColor, onClose, onSelect }: {
   );
 }
 
-export default function BookScreen() {
+export default withFeatureTour(BookScreen, 'driver-offer', DRIVER_OFFER_TIPS);
+
+function BookScreen() {
   const { colors } = useAppTheme();
   const styles = useMemo(() => StyleSheet.create({
   // ── From createStyles (previously themed) ────────────────────────────────
@@ -795,6 +798,11 @@ export default function BookScreen() {
   const [eventName, setEventName] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const listRef = useRef<FlatList>(null);
+  useTourScroller(listRef);
+  const tipRouteRef = useTipTarget('offer-route', { radius: 20 });
+  const tipSeatsRef = useTipTarget('offer-seats', { radius: 16 });
+  const tipPriceRef = useTipTarget('offer-price', { radius: 14 });
+  const tipRepeatRef = useTipTarget('offer-repeat', { radius: 18 });
   // Recurring ride state
   const [isRecurring, setIsRecurring] = useState(false);
   const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
@@ -1395,7 +1403,7 @@ export default function BookScreen() {
                   <Text style={styles.pageTitle}>Post a ride</Text>
                 </View>
 
-                <View style={styles.formCard}>
+                <View ref={tipRouteRef} collapsable={false} style={styles.formCard}>
                   <View style={styles.routeMiniRow}>
                     <View style={styles.routeDots}>
                       <View style={[styles.routeMiniDot, { backgroundColor: colors.textPrimary }]} />
@@ -1469,7 +1477,7 @@ export default function BookScreen() {
                 />
 
                 <Text style={styles.fieldGroupLabel}>SEATS AVAILABLE</Text>
-                <View style={styles.seatPillRow}>
+                <View ref={tipSeatsRef} collapsable={false} style={styles.seatPillRow}>
                   {([1, 2] as const).map((n) => (
                     <TouchableOpacity
                       key={n}
@@ -1482,7 +1490,7 @@ export default function BookScreen() {
                 </View>
 
                 <Text style={styles.fieldGroupLabel}>PRICE PER SEAT</Text>
-                <View style={styles.priceBox}>
+                <View ref={tipPriceRef} collapsable={false} style={styles.priceBox}>
                   <Text style={styles.priceDollar}>$</Text>
                   <TextInput
                     value={contribution}
@@ -1512,7 +1520,7 @@ export default function BookScreen() {
 
                 {/* ── Recurring ride ── */}
                 <Text style={styles.fieldGroupLabel}>REPEAT WEEKLY</Text>
-                <View style={{ marginHorizontal: 20, borderRadius: 18, borderWidth: 1, borderColor: isRecurring ? colors.primary : colors.border, backgroundColor: colors.bgCard, overflow: 'hidden' }}>
+                <View ref={tipRepeatRef} collapsable={false} style={{ marginHorizontal: 20, borderRadius: 18, borderWidth: 1, borderColor: isRecurring ? colors.primary : colors.border, backgroundColor: colors.bgCard, overflow: 'hidden' }}>
                   {/* Toggle row */}
                   <TouchableOpacity
                     activeOpacity={0.75}

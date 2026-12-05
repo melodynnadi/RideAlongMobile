@@ -35,6 +35,7 @@ import {
 import { getDownloadURL, ref as storageRef } from 'firebase/storage';
 import { Ionicons } from '@expo/vector-icons';
 import { DriverBottomNav } from '@/components/DriverBottomNav';
+import { DRIVER_REQUESTS_TIPS, useTipTarget, useTourScroller, withFeatureTour } from '@/components/tips/FeatureTour';
 import { RideFiltersModal } from '@/components/RideFiltersModal';
 import { getDefaultFilters, filterRides as applyRideFilters, hasActiveFilters, type RideFilterOptions } from '@/utils/rideFilters';
 import { useRideBrowseStore, type DriverRequestFilter } from '@/stores/rideBrowseStore';
@@ -402,7 +403,9 @@ function relativeDayLabel(dateStr?: string | null): string {
   } catch { return String(dateStr); }
 }
 
-export default function RequestsInboxScreen() {
+export default withFeatureTour(RequestsInboxScreen, 'driver-requests', DRIVER_REQUESTS_TIPS);
+
+function RequestsInboxScreen() {
   const { colors } = useAppTheme();
   const navExtra = useBottomNavExtra();
   const s = useMemo(() => StyleSheet.create({
@@ -549,6 +552,10 @@ export default function RequestsInboxScreen() {
   const router = useRouter();
   const uid = firebaseAuth.currentUser?.uid ?? null;
   const email = firebaseAuth.currentUser?.email ?? null;
+  const listRef = useRef<FlatList<InboxItem>>(null);
+  useTourScroller(listRef);
+  const tipSearchRef = useTipTarget('requests-search', { radius: 18 });
+  const tipOfferRef = useTipTarget('requests-offer', { radius: 23 });
 
   const [items, setItems] = useState<InboxItem[]>([]);
   const [openItems, setOpenItems] = useState<InboxItem[]>([]);
@@ -974,7 +981,7 @@ export default function RequestsInboxScreen() {
     await Share.share({ message: parts }).catch(() => {});
   };
 
-  const renderItem = ({ item }: { item: InboxItem }) => {
+  const renderItem = ({ item, index }: { item: InboxItem; index: number }) => {
     const offerStatus = offeredByReqId[item.id]?.status;
     const isOffered = isOpenOfferStatus(offerStatus);
     const wasDeclined = offerStatus === 'rejected';
@@ -1096,6 +1103,7 @@ export default function RequestsInboxScreen() {
               <Text style={s.declineBtnText}>Decline</Text>
             </TouchableOpacity>
             <TouchableOpacity
+              ref={index === 0 ? tipOfferRef : undefined}
               style={[s.offerBtn, isOffered && s.disabled]}
               disabled={isOffered}
               onPress={() => offerOnRequest(item)}
@@ -1113,6 +1121,7 @@ export default function RequestsInboxScreen() {
       <StatusBar barStyle={colors.statusBar} />
       <SafeAreaView style={s.safe} edges={['top', 'left', 'right']}>
         <FlatList
+          ref={listRef}
           data={finalItems}
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
@@ -1125,7 +1134,7 @@ export default function RequestsInboxScreen() {
                 <Text style={s.pageTitle}>Requests</Text>
               </View>
 
-              <View style={s.searchBar}>
+              <View ref={tipSearchRef} collapsable={false} style={s.searchBar}>
                 <Ionicons name="search" size={18} color={colors.textPrimary} />
                 <TextInput
                   value={search}

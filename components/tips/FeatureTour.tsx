@@ -9,7 +9,7 @@
 //   <FeatureTourProvider tourKey="rider-home" steps={RIDER_HOME_TIPS} scrollRef={ref}>…</FeatureTourProvider>
 //   const ref = useTipTarget('route', { radius: 20 });  →  <View ref={ref} collapsable={false} …>
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { Animated, Easing, Modal, Platform, Pressable, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useIsFocused } from '@react-navigation/native';
 import { useAppTheme } from '@/hooks/ThemeContext';
@@ -21,6 +21,8 @@ export type TourStep = {
   body: string;
   /** Bottom-bar tab: tighter highlight, and never scrolled into view. */
   tab?: boolean;
+  /** Fixed on screen (header or bottom action): never scrolled into view. */
+  pinned?: boolean;
 };
 
 export const RIDER_HOME_TIPS: TourStep[] = [
@@ -37,11 +39,57 @@ export const DRIVER_HOME_TIPS: TourStep[] = [
   { id: 'inbox', tab: true, title: 'Chat before you roll', body: 'Sort out pickup spots and timing with your riders here.' },
 ];
 
-type Measurable = { measure: (cb: (x: number, y: number, w: number, h: number, pageX: number, pageY: number) => void) => void };
+// ── Rider screens ─────────────────────────────────────────────────────────
+export const RIDER_BROWSE_TIPS: TourStep[] = [
+  { id: 'browse-search', title: 'Looking for something specific?', body: 'Search by driver, city, or event — try “game day” or your hometown.' },
+  { id: 'browse-filters', title: 'Narrow it down', body: 'Filter by date, price, seats, pickup, or dropoff. A dot here means a filter is on.' },
+  { id: 'browse-times', title: 'Pick your time of day', body: 'Jump to morning, afternoon, or evening rides — or only drivers rated 4.8★ and up.' },
+  { id: 'browse-ride', title: 'Tap a ride for the details', body: 'See the driver, route, seats, and price, then request your seat.' },
+];
+
+export const RIDER_REQUEST_TIPS: TourStep[] = [
+  { id: 'request-route', title: 'Tell drivers your trip', body: 'Add pickup, destination, and when you want to go. Drivers heading that way will see your request.' },
+  { id: 'request-price', title: 'Name your contribution', body: 'This is what you’ll chip in. Stay between the min and max shown — a fair price gets offers faster.' },
+  { id: 'request-event', title: 'Going to an event?', body: 'Add it so drivers headed to the same game, concert, or move-in can find you.' },
+];
+
+export const RIDER_RIDE_DETAIL_TIPS: TourStep[] = [
+  { id: 'detail-driver', title: 'Meet your driver', body: 'Tap here to see their profile and rating before you ride.' },
+  { id: 'detail-request', pinned: true, title: 'Grab your seat', body: 'Request a seat at the driver’s price. You’ll hear back as soon as they respond.' },
+  { id: 'detail-offer', pinned: true, title: 'Want a different price?', body: 'Suggest your own. The driver can accept, decline, or counter once.' },
+  { id: 'detail-share', pinned: true, title: 'Riding with friends?', body: 'Share this ride so they can grab a seat too.' },
+];
+
+export const RIDER_PROFILE_TIPS: TourStep[] = [
+  { id: 'profile-drive', title: 'Got a car? Drive and earn.', body: 'Become a driver to get paid for your empty seats. Already a driver? Switch modes here anytime.' },
+];
+
+// ── Driver screens ────────────────────────────────────────────────────────
+export const DRIVER_OFFER_TIPS: TourStep[] = [
+  { id: 'offer-route', title: 'Where are you headed?', body: 'Add where you’re leaving from and where you’re going. Riders search by these cities.' },
+  { id: 'offer-seats', title: 'How many riders?', body: 'Offer 1 or 2 seats — 2 is the most per ride.' },
+  { id: 'offer-price', title: 'Set your price', body: 'What each rider chips in. It has to stay within the min / max for this route.' },
+  { id: 'offer-repeat', title: 'Drive this every week?', body: 'Turn this on and pick the days — we’ll post the ride for the next 8 weeks.' },
+];
+
+export const DRIVER_REQUESTS_TIPS: TourStep[] = [
+  { id: 'requests-search', title: 'Find riders on your route', body: 'Search by rider, destination, or event, or use filters to narrow the list.' },
+  { id: 'requests-offer', title: 'Offer a ride', body: 'Send the rider’s price, or counter once with your own. They accept or decline.' },
+];
+
+export const DRIVER_EARNINGS_TIPS: TourStep[] = [
+  { id: 'earnings-balance', title: 'Available vs. pending', body: 'Available is ready to pay out. Pending is money from recent rides that’s still clearing.' },
+  { id: 'earnings-payouts', title: 'Get paid', body: 'Payouts go through Stripe. Set it up once to send earnings to your bank, then manage it here anytime.' },
+];
+
+type Measurable ={ measure: (cb: (x: number, y: number, w: number, h: number, pageX: number, pageY: number) => void) => void };
 type Target = { node: Measurable; radius: number };
 type Rect = { x: number; y: number; w: number; h: number; radius: number };
 
-type Registry = { register: (id: string, target: Target | null) => void };
+type Registry = {
+  register: (id: string, target: Target | null) => void;
+  setScroller: (ref: React.RefObject<any> | null) => void;
+};
 const TourContext = createContext<Registry | null>(null);
 
 /** Marks a view as the target of a tip. A no-op on screens without a tour. */
@@ -52,10 +100,26 @@ export function useTipTarget(id: string, { radius = 12 }: { radius?: number } = 
   }, [registry, id, radius]);
 }
 
+/** Tells the screen's tour which ScrollView/FlatList to scroll when a tip's feature is off screen. */
+export function useTourScroller(ref: React.RefObject<any>) {
+  const registry = useContext(TourContext);
+  useEffect(() => {
+    registry?.setScroller(ref);
+    return () => registry?.setScroller(null);
+  }, [registry, ref]);
+}
+
 /** Wrapper form of useTipTarget, for markup rendered by the same component as the provider. */
-export function TipTarget({ id, radius, children }: { id: string; radius?: number; children: React.ReactNode }) {
+export function TipTarget({ id, radius, style, children }: { id: string; radius?: number; style?: StyleProp<ViewStyle>; children: React.ReactNode }) {
   const ref = useTipTarget(id, { radius });
-  return <View ref={ref} collapsable={false}>{children}</View>;
+  return <View ref={ref} collapsable={false} style={style}>{children}</View>;
+}
+
+/** ScrollView or FlatList: scroll to an absolute offset. */
+function scrollToY(scroller: any, y: number, animated: boolean) {
+  if (!scroller) return;
+  if (typeof scroller.scrollTo === 'function') scroller.scrollTo({ y, animated });
+  else if (typeof scroller.scrollToOffset === 'function') scroller.scrollToOffset({ offset: y, animated });
 }
 
 const START_DELAY_MS = 900;
@@ -123,15 +187,19 @@ export function FeatureTourProvider({
 }: {
   tourKey: string;
   steps: TourStep[];
-  scrollRef?: React.RefObject<ScrollView | null>;
+  /** ScrollView or FlatList the screen scrolls with, so tips can bring a feature into view. */
+  scrollRef?: React.RefObject<any>;
   /** False while the screen is still loading, so tips point at the real layout. */
   enabled?: boolean;
   children: React.ReactNode;
 }) {
   const targets = useRef(new Map<string, Target>());
+  const registeredScroller = useRef<React.RefObject<any> | null>(null);
   const registry = useMemo<Registry>(() => ({
     register: (id, target) => { if (target) targets.current.set(id, target); else targets.current.delete(id); },
+    setScroller: (ref) => { registeredScroller.current = ref; },
   }), []);
+  const getScroller = useCallback(() => scrollRef?.current ?? registeredScroller.current?.current ?? null, [scrollRef]);
 
   const focused = useIsFocused();
   const { height: screenH } = useWindowDimensions();
@@ -147,18 +215,32 @@ export function FeatureTourProvider({
   useEffect(() => {
     if (!enabled || !focused || startedRef.current) return;
     let cancelled = false;
-    const timer = setTimeout(async () => {
+    let timer: ReturnType<typeof setTimeout>;
+    let attempts = 0;
+    const tryStart = async () => {
       const seen = new Set(await loadSeen(tourKey));
-      const available = steps.filter((s) => !seen.has(s.id) && targets.current.has(s.id));      if (cancelled || available.length === 0) return;
+      if (cancelled) return;
+      const unseen = steps.filter((s) => !seen.has(s.id));
+      if (unseen.length === 0) return;
+      const available = unseen.filter((s) => targets.current.has(s.id));
+      // Screens that load data first (ride cards, requests) may not be on screen yet: give them a
+      // few seconds, then go with whatever is there. The rest get their tip on a later visit.
+      attempts += 1;
+      if (available.length < unseen.length && attempts < 5) {
+        timer = setTimeout(tryStart, 800);
+        return;
+      }
+      if (available.length === 0) return;
       startedRef.current = true;
       // Tips scroll the page themselves; start from the top so the offset is known.
-      scrollRef?.current?.scrollTo({ y: 0, animated: false });
+      scrollToY(getScroller(), 0, false);
       scrollY.current = 0;
       setIndex(0);
       setQueue(available);
-    }, START_DELAY_MS);
+    };
+    timer = setTimeout(tryStart, START_DELAY_MS);
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [enabled, focused, tourKey, steps, scrollRef]);
+  }, [enabled, focused, tourKey, steps, getScroller]);
 
   // Measure (and if needed scroll to) the current step's feature.
   useEffect(() => {
@@ -167,13 +249,14 @@ export function FeatureTourProvider({
     (async () => {
       const target = targets.current.get(current.id);
       let r = target ? await measure(target) : null;
-      if (r && !current.tab && scrollRef?.current) {
+      const scroller = getScroller();
+      if (r && !current.tab && !current.pinned && scroller) {
         const topLimit = 90;
         const bottomLimit = screenH - 260; // keep clear of the bottom bar and leave room for the tip
         if (r.y < topLimit || r.y + r.h > bottomLimit) {
           const delta = r.y - screenH * 0.3;
           scrollY.current = Math.max(0, scrollY.current + delta);
-          scrollRef.current.scrollTo({ y: scrollY.current, animated: true });
+          scrollToY(scroller, scrollY.current, true);
           setRect(null);
           await new Promise((res) => setTimeout(res, 420));
           r = target ? await measure(target) : null;
@@ -187,7 +270,7 @@ export function FeatureTourProvider({
       }
     })();
     return () => { cancelled = true; };
-  }, [current, scrollRef, screenH]);
+  }, [current, getScroller, screenH]);
 
   const finish = useCallback(() => {
     setQueue([]);
@@ -228,6 +311,19 @@ export function FeatureTourProvider({
       ) : null}
     </TourContext.Provider>
   );
+}
+
+/** Wraps a whole screen in its tour: `export default withFeatureTour(Screen, 'driver-offer', DRIVER_OFFER_TIPS)`. */
+export function withFeatureTour<P extends object>(Screen: React.ComponentType<P>, tourKey: string, steps: TourStep[]) {
+  function ScreenWithTour(props: P) {
+    return (
+      <FeatureTourProvider tourKey={tourKey} steps={steps}>
+        <Screen {...props} />
+      </FeatureTourProvider>
+    );
+  }
+  ScreenWithTour.displayName = `WithFeatureTour(${Screen.displayName || Screen.name || 'Screen'})`;
+  return ScreenWithTour;
 }
 
 function Spotlight({ step, rect, isLast, onNext, onSkip, onDismiss }: { step: TourStep; rect: Rect; isLast: boolean; onNext: () => void; onSkip: () => void; onDismiss: () => void }) {

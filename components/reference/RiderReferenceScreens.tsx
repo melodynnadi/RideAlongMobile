@@ -11,7 +11,7 @@ import { AndroidBottomSpacer, useBottomNavExtra, useBottomNavOffset } from '@/co
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { firebaseAuth, firestore, GOOGLE_MAPS_API_KEY } from '@/constants/services';
-import { FeatureTourProvider, RIDER_HOME_TIPS, useTipTarget } from '@/components/tips/FeatureTour';
+import { FeatureTourProvider, RIDER_HOME_TIPS, useTipTarget, useTourScroller } from '@/components/tips/FeatureTour';
 import { PaymentModal } from '@/components/PaymentModal';
 import { PriceOfferModal } from '@/components/PriceOfferModal';
 import type { CheckoutPricing } from '@/services/promoCheckout';
@@ -2034,6 +2034,9 @@ function RiderRequestReferencePlaceholder() {
 export function RiderRequestReference() {
   const styles = useRiderStyles();
   const { colors } = useAppTheme();
+  const tipRouteRef = useTipTarget('request-route', { radius: 20 });
+  const tipPriceRef = useTipTarget('request-price', { radius: 14 });
+  const tipEventRef = useTipTarget('request-event', { radius: 13 });
   const riderPageTitleColor = colors.statusBar === 'light-content' ? '#FFFFFF' : colors.textPrimary;
   const params = useLocalSearchParams<{ pickup?: string; dropoff?: string }>();
   const [pickup, setPickup] = useState(String(params.pickup || ''));
@@ -2066,6 +2069,7 @@ export function RiderRequestReference() {
   const [submitting, setSubmitting] = useState(false);
   const [requestPaymentVisible, setRequestPaymentVisible] = useState(false);
   const requestScrollRef = useRef<ScrollView>(null);
+  useTourScroller(requestScrollRef);
   const pendingRequestDataRef = useRef<any>(null);
   const triedRequestLocationRef = useRef(false);
   const suggestedPrice = distanceMiles && distanceMiles > 0 ? computeRiderSuggestedPrice(distanceMiles, 1) : 0;
@@ -2325,7 +2329,7 @@ export function RiderRequestReference() {
         <Text style={[styles.pageTitle, { color: riderPageTitleColor }]}>Request a ride</Text>
       </View>
       <Text style={[styles.eyebrow, styles.requestFirstLabel]}>WHERE & WHEN</Text>
-      <View style={[styles.searchCard, styles.autocompleteSearchCard, styles.requestSection]}>
+      <View ref={tipRouteRef} collapsable={false} style={[styles.searchCard, styles.autocompleteSearchCard, styles.requestSection]}>
         <View style={styles.routeRow}>
           <RouteDots />
           <View style={styles.routeInputs}>
@@ -2363,7 +2367,7 @@ export function RiderRequestReference() {
         </View>
       </View>
       <Text style={[styles.eyebrow, styles.requestLabel]}>CONTRIBUTION AMOUNT</Text>
-      <View style={[styles.priceBox, styles.requestSection]}>
+      <View ref={tipPriceRef} collapsable={false} style={[styles.priceBox, styles.requestSection]}>
         <View style={styles.priceInputGroup}>
           <Text style={styles.bigPrice}>$</Text>
           <TextInput
@@ -2385,6 +2389,7 @@ export function RiderRequestReference() {
       </View>
       <Text style={[styles.eyebrow, styles.requestLabel]}>EVENT (OPTIONAL)</Text>
       <TextInput
+        ref={tipEventRef}
         style={styles.inputPill}
         value={eventName}
         onChangeText={setEventName}
@@ -2472,6 +2477,10 @@ type TimeFilter = RiderRideFilter;
 export function RiderAvailableReference() {
   const styles = useRiderStyles();
   const { colors } = useAppTheme();
+  const tipSearchRef = useTipTarget('browse-search', { radius: 18 });
+  const tipFiltersRef = useTipTarget('browse-filters', { radius: 18 });
+  const tipTimesRef = useTipTarget('browse-times', { radius: 18 });
+  const tipRideRef = useTipTarget('browse-ride', { radius: 20 });
   const riderPageTitleColor = colors.statusBar === 'light-content' ? '#FFFFFF' : colors.textPrimary;
   const { from, to, date: searchDate, time: searchTime, searchId } = useLocalSearchParams<{ from?: string; to?: string; date?: string; time?: string; searchId?: string }>();
   const uid = firebaseAuth.currentUser?.uid;
@@ -2607,7 +2616,7 @@ export function RiderAvailableReference() {
         <Text style={[styles.pageTitle, { color: riderPageTitleColor }]}>Available rides</Text>
       </View>
 
-      <View style={styles.findSearch}>
+      <View ref={tipSearchRef} collapsable={false} style={styles.findSearch}>
         <Ionicons name="search" size={18} color={colors.textPrimary} />
         <TextInput
           value={searchQuery}
@@ -2622,13 +2631,14 @@ export function RiderAvailableReference() {
             <Ionicons name="close" size={18} color={colors.textSecondary} />
           </TouchableOpacity>
         ) : null}
-        <TouchableOpacity style={styles.availableFilterBtn} onPress={() => setShowFilterModal(true)} activeOpacity={0.7}>
+        <TouchableOpacity ref={tipFiltersRef} style={styles.availableFilterBtn} onPress={() => setShowFilterModal(true)} activeOpacity={0.7}>
           <Ionicons name="options-outline" size={19} color={hasActiveFilters(filterOptions) ? colors.primary : colors.textPrimary} />
           {hasActiveFilters(filterOptions) && <View style={styles.availableFilterDot} />}
         </TouchableOpacity>
       </View>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+      {/* Spacing moved from contentContainer padding to a margin so the tip highlight hugs the chips. */}
+      <ScrollView ref={tipTimesRef} horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 20 }} contentContainerStyle={[styles.filterRow, { paddingBottom: 0 }]}>
         {chips.map(({ key, label }) => (
           <TouchableOpacity
             key={key}
@@ -2648,7 +2658,7 @@ export function RiderAvailableReference() {
         </View>
       ) : null}
 
-      {!loading && filteredRides.map((ride) => {
+      {!loading && filteredRides.map((ride, rideIndex) => {
         const isBooked = myRequestedPostingIds.has(ride.id);
         const initials = ride.driverName.split(/\s+/).map((p) => p[0]).join('').slice(0, 2);
         const genericVehicleType = (
@@ -2664,7 +2674,7 @@ export function RiderAvailableReference() {
         ].filter(Boolean).join(' · ');
 
         return (
-          <TouchableOpacity key={ride.id} style={styles.availableCard} onPress={() => router.push({
+          <TouchableOpacity key={ride.id} ref={rideIndex === 0 ? tipRideRef : undefined} style={styles.availableCard} onPress={() => router.push({
             pathname: '/(rider)/ride/[id]',
             params: { id: ride.id, returnTo: '/(rider)/available-rides' },
           } as any)}>
@@ -2839,6 +2849,10 @@ function RiderDetailReferencePlaceholder() {
 export function RiderDetailReference() {
   const styles = useRiderStyles();
   const { colors } = useAppTheme();
+  const tipDriverRef = useTipTarget('detail-driver', { radius: 16 });
+  const tipRequestRef = useTipTarget('detail-request', { radius: 28 });
+  const tipOfferRef = useTipTarget('detail-offer', { radius: 14 });
+  const tipShareRef = useTipTarget('detail-share', { radius: 18 });
   const { id, returnTo } = useLocalSearchParams<{ id?: string; returnTo?: string | string[] }>();
   const rideId = Array.isArray(id) ? id[0] : id;
   const returnTarget = Array.isArray(returnTo) ? returnTo[0] : returnTo;
@@ -3542,6 +3556,7 @@ export function RiderDetailReference() {
         onBack={goBackFromDetails}
         rightAction={
           <TouchableOpacity
+            ref={tipShareRef}
             onPress={sharePosting}
             style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: colors.primaryDim, alignItems: 'center', justifyContent: 'center' }}
             activeOpacity={0.75}
@@ -3576,14 +3591,15 @@ export function RiderDetailReference() {
             )
           ) : (
             <View>
-              <TouchableOpacity style={[styles.primaryBtnFull, (checkingVerification || paymentVisible) && { opacity: 0.6 }]} onPress={() => { setOfferedPrice(null); void handleRequestSeat(); }} disabled={checkingVerification || paymentVisible}>
+              <TouchableOpacity ref={tipRequestRef} style={[styles.primaryBtnFull, (checkingVerification || paymentVisible) && { opacity: 0.6 }]} onPress={() => { setOfferedPrice(null); void handleRequestSeat(); }} disabled={checkingVerification || paymentVisible}>
                 <Text style={styles.primaryText}>{checkingVerification ? 'Checking...' : `Request seat - $${ride.price.toFixed(2)}`}</Text>
               </TouchableOpacity>
               {/* Rider proposes their own price; the driver can accept, decline, or counter once. */}
               <TouchableOpacity
+                ref={tipOfferRef}
                 onPress={() => setPriceOfferOpen(true)}
                 disabled={checkingVerification || paymentVisible}
-                style={{ alignItems: 'center', paddingVertical: 10 }}
+                style={{ alignItems: 'center', alignSelf: 'center', paddingVertical: 10, paddingHorizontal: 12 }}
                 accessibilityRole="button"
               >
                 <Text style={{ color: colors.primary, fontSize: 14, fontWeight: '700' }}>Offer a different price</Text>
@@ -3594,6 +3610,7 @@ export function RiderDetailReference() {
       >
         <View style={styles.detailCard}>
           <TouchableOpacity
+            ref={tipDriverRef}
             style={styles.detailDriver}
             onPress={() => ride.driverId && router.push({
               pathname: '/(rider)/driver/[driverId]',
