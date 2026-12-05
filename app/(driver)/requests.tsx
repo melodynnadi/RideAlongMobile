@@ -710,6 +710,13 @@ function RequestsInboxScreen() {
     requestQueryRowsRef.current = {};
     const base = collection(firestore, 'rideRequests');
     const unsubs: (() => void)[] = [];
+    // Keep the spinner until the main open-requests list has answered from the server (or
+    // something is ready to show). The small per-driver lists usually answer first and empty,
+    // which used to flash "No requests yet" before the real list. Give up after 10s (offline).
+    let doneLoading = false;
+    const finishLoading = () => { if (!doneLoading) { doneLoading = true; clearTimeout(giveUp); setLoading(false); } };
+    const giveUp = setTimeout(finishLoading, 10000);
+    unsubs.push(() => clearTimeout(giveUp));
 
     const handler = (sourceKey: string) => (snap: any) => {
       const currentUid = firebaseAuth.currentUser?.uid;
@@ -757,7 +764,7 @@ function RequestsInboxScreen() {
       });
       requestQueryRowsRef.current[sourceKey] = rows;
       setItems(Object.values(requestQueryRowsRef.current).flat());
-      setLoading(false);
+      if (rows.length > 0) finishLoading();
     };
 
     const qs: any[] = [];
@@ -775,11 +782,15 @@ function RequestsInboxScreen() {
       qs.push(query(base, where('driverEmail', '==', email)));
       qs.push(query(base, where('recipientsEmail', 'array-contains', email)));
     }
-    qs.forEach((qy, index) => { try { unsubs.push(onSnapshot(qy, handler(`request-query-${index}`), () => setLoading(false))); } catch {} });
+    qs.forEach((qy, index) => { try { unsubs.push(onSnapshot(qy, handler(`request-query-${index}`), () => {})); } catch {} });
 
     try {
       const qOpen = query(base, where('status', '==', 'pending'));
+      let openSeq = 0;
       const mapOpen = async (snap: any) => {
+        // Only the newest snapshot may apply: the lookups below make older ones finish late.
+        const seq = ++openSeq;
+        const fromCache = !!snap.metadata?.fromCache;
         let rawDocs = snap.docs.map((d: any) => ({ id: d.id, data: d.data() || {} }));
         const confirmedSet = await getConfirmedRideRequestIdSet(rawDocs.map((docItem: any) => String(docItem.id)));
         rawDocs = rawDocs.filter((docItem: any) => !confirmedSet.has(String(docItem.id)));
@@ -829,10 +840,12 @@ function RequestsInboxScreen() {
             dropoffLng: dropoffCoords?.lng ?? null,
           });
         });
+        if (seq !== openSeq) return;
         setOpenItems(rows);
-        setLoading(false);
+        if (!fromCache || rows.length > 0) finishLoading();
       };
-      unsubs.push(onSnapshot(qOpen, mapOpen, () => setLoading(false)));
+      // includeMetadataChanges: also hear the server's answer when it matches the cache.
+      unsubs.push(onSnapshot(qOpen, { includeMetadataChanges: true }, mapOpen, finishLoading));
     } catch {}
 
     try {
