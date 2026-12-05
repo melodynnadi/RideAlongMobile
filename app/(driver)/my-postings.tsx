@@ -12,6 +12,7 @@ import {
   updateDoc, writeBatch, serverTimestamp, Timestamp,
 } from 'firebase/firestore';
 import { firebaseAuth, firestore, getApiBaseUrl } from '@/constants/services';
+import { hoursUntilRide as hoursUntil } from '@/utils/rideTime';
 import { useReturnNavigation } from '@/src/hooks/useReturnNavigation';
 import { useAppTheme } from '@/hooks/ThemeContext';
 import { getOrCreateRideChat } from '@/src/services/chatAvailability';
@@ -681,13 +682,7 @@ export default function MyPostingsScreen() {
     // Determine if the 48-hour free cancellation window applies
     const rideDate = p.raw?.date || '';
     const rideTime = p.raw?.time || p.raw?.departureTime || '';
-    let hoursUntilRide: number | null = null;
-    if (rideDate) {
-      const [h = 0, m = 0] = (rideTime || '').split(':').map(Number);
-      const rideTs = new Date(`${rideDate}T00:00:00`);
-      rideTs.setHours(h, m, 0, 0);
-      hoursUntilRide = (rideTs.getTime() - Date.now()) / (60 * 60 * 1000);
-    }
+    const hoursUntilRide = hoursUntil(rideDate, rideTime);
     const hasBookedRiders = !!confirmedIdByPostingId[p.id];
     const freeCancellation = !hasBookedRiders || (hoursUntilRide !== null && hoursUntilRide >= 48);
     const message = hasBookedRiders

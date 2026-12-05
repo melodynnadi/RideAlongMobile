@@ -13,6 +13,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { firebaseAuth, firestore, GOOGLE_MAPS_API_KEY } from '@/constants/services';
 import { rideShareUrl, shareWithLink } from '@/services/shareLinks';
 import { acceptOfferPrompt, canReuseHold } from '@/services/rideHolds';
+import { hoursUntilRide as hoursUntil, rideStartDate } from '@/utils/rideTime';
 import { FeatureTourProvider, RIDER_HOME_TIPS, useTipTarget, useTourScroller } from '@/components/tips/FeatureTour';
 import { PaymentModal } from '@/components/PaymentModal';
 import { PriceOfferModal } from '@/components/PriceOfferModal';
@@ -1673,9 +1674,8 @@ function RiderActivityCard({ request, offerInfo, confirmedRideStatus, confirmedR
               const rideDate = request.date || '';
               const rideTime = request.time || '';
               if (!rideDate || !rideTime) return null;
-              const [h = 0, m = 0] = rideTime.split(':').map(Number);
-              const scheduled = new Date(`${rideDate}T00:00:00`);
-              scheduled.setHours(h, m, 0, 0);
+              const scheduled = rideStartDate(rideDate, rideTime);
+              if (!scheduled) return null;
               const gracePassed = Date.now() > scheduled.getTime() + 30 * 60 * 1000;
               if (!gracePassed || !confirmedRideId) return null;
               return (
@@ -3345,13 +3345,7 @@ export function RiderDetailReference() {
       if (isConfirmed) {
         const rideDate = ride?.raw?.date || ride?.raw?.scheduledDate || '';
         const rideTime = ride?.raw?.time || ride?.raw?.departureTime || '';
-        let hoursUntilRide: number | null = null;
-        if (rideDate) {
-          const [h = 0, m = 0] = (rideTime || '').split(':').map(Number);
-          const rideTs = new Date(`${rideDate}T00:00:00`);
-          rideTs.setHours(h, m, 0, 0);
-          hoursUntilRide = (rideTs.getTime() - Date.now()) / (60 * 60 * 1000);
-        }
+        const hoursUntilRide = hoursUntil(rideDate, rideTime);
         if (hoursUntilRide !== null && hoursUntilRide >= 48) {
           cancelMessage = `Free cancellation — your ride is ${Math.floor(hoursUntilRide)} hours away. You will receive a full refund.`;
         } else if (hoursUntilRide !== null && hoursUntilRide < 2) {
