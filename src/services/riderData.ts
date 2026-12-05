@@ -344,13 +344,19 @@ async function enrichRideWithDriver(ride: MobileRidePosting): Promise<MobileRide
 }
 
 export function subscribeAvailableRides(
-  onData: (rides: MobileRidePosting[]) => void,
+  onData: (rides: MobileRidePosting[], meta: { fromCache: boolean }) => void,
   onError?: (error: Error) => void,
 ): Unsubscribe {
   let active = true;
+  // Only the latest snapshot may report: driver lookups make older ones finish late.
+  let latest = 0;
   const unsubscribe = onSnapshot(
     collection(firestore, 'ridePostings'),
+    // Also hear the server's answer when it matches the cache, so "fromCache" can clear.
+    { includeMetadataChanges: true },
     async (snapshot) => {
+      const seq = ++latest;
+      const fromCache = snapshot.metadata.fromCache;
       const currentUid = firebaseAuth.currentUser?.uid;
       const cutoff = Date.now() - 2 * 60 * 60 * 1000; // 2 hours ago
       const allRides = snapshot.docs
@@ -392,7 +398,7 @@ export function subscribeAvailableRides(
       const rides = [...nonRecurring, ...nextRecurring]
         .sort((a, b) => (a.date?.getTime() ?? Number.MAX_SAFE_INTEGER) - (b.date?.getTime() ?? Number.MAX_SAFE_INTEGER));
       const enriched = await Promise.all(rides.map(enrichRideWithDriver));
-      if (active) onData(enriched);
+      if (active && seq === latest) onData(enriched, { fromCache });
     },
     (error) => onError?.(error),
   );

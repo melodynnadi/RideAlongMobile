@@ -2501,7 +2501,20 @@ export function RiderAvailableReference() {
     setSearchQuery('');
   }, [searchId, from, to, searchDate, searchTime, setSearchQuery, setTimeFilter]);
 
-  useEffect(() => subscribeAvailableRides((items) => { setLiveRides(items); setLoading(false); }, () => setLoading(false)), []);
+  useEffect(() => {
+    // The first update often comes from the phone's local cache, which can be empty or partial.
+    // Keep the spinner until the server answers (or there's something to show), so riders don't
+    // see "No rides posted yet" flash before the real list. Give up after 10s (e.g. offline).
+    const giveUp = setTimeout(() => setLoading(false), 10000);
+    const unsubscribe = subscribeAvailableRides(
+      (items, { fromCache }) => {
+        setLiveRides(items);
+        if (!fromCache || items.length > 0) { clearTimeout(giveUp); setLoading(false); }
+      },
+      () => { clearTimeout(giveUp); setLoading(false); },
+    );
+    return () => { clearTimeout(giveUp); unsubscribe(); };
+  }, []);
 
   // Track which posting IDs this rider has already requested (so we can hide them)
   useEffect(() => {
