@@ -20,7 +20,7 @@ export const CHARGE_EXPLAINER =
 
 /** The cancellation policy in one sentence, for cancel prompts and receipts. */
 export const CANCELLATION_POLICY =
-  'Cancel more than 48 hours before pickup for a refund. Between 2 and 48 hours, half the ride fare is kept; under 2 hours, the full fare. Refunds never include the card processing fee.';
+  'Cancel more than 48 hours before pickup for a refund. Between 2 and 48 hours, half the ride fare goes to your driver; under 2 hours, the full fare. Refunds never include the card processing fee.';
 
 /**
  * After a cancellation: what happened to the rider's money, from the server's cancel
@@ -33,7 +33,7 @@ export function cancelledPaymentText(payment?: { mode?: string; refunded?: numbe
   if (payment.mode === 'fee_captured') {
     return `Your ride has been cancelled. A ${formatMoney(payment.cancellationFee ?? 0)} cancellation fee was charged and the rest of the hold released.`;
   }
-  const fee = payment.cancellationFee ? ` A ${formatMoney(payment.cancellationFee)} cancellation fee was kept.` : '';
+  const fee = payment.cancellationFee ? ` A ${formatMoney(payment.cancellationFee)} cancellation fee went to your driver.` : '';
   const processing = payment.processingFeeKept ? ` The ${formatMoney(payment.processingFeeKept)} card processing fee isn't refundable.` : '';
   return `Your ride has been cancelled and ${formatMoney(payment.refunded ?? 0)} refunded to your card.${fee}${processing} Refunds take 5–10 business days to show.`;
 }

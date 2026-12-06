@@ -3368,9 +3368,9 @@ export function RiderDetailReference() {
         if (hoursUntilRide !== null && hoursUntilRide >= 48) {
           cancelMessage = `Your ride is ${Math.floor(hoursUntilRide)} hours away, so there's no cancellation fee. You'll be refunded, minus the card processing fee.`;
         } else if (hoursUntilRide !== null && hoursUntilRide < 2) {
-          cancelMessage = 'Your ride is less than 2 hours away, so the full ride fare is kept (your driver can no longer find a replacement). The rest is refunded, minus the card processing fee.';
+          cancelMessage = 'Your ride is less than 2 hours away, so the full ride fare goes to your driver (they can no longer find a replacement). The rest is refunded, minus the card processing fee.';
         } else {
-          cancelMessage = 'Your ride is within 48 hours, so half the ride fare is kept as a cancellation fee. The rest is refunded, minus the card processing fee.';
+          cancelMessage = 'Your ride is within 48 hours, so half the ride fare goes to your driver as a cancellation fee. The rest is refunded, minus the card processing fee.';
         }
       }
 
