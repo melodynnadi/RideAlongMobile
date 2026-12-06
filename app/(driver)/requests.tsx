@@ -781,7 +781,9 @@ function RequestsInboxScreen() {
         // Only the newest snapshot may apply: the lookups below make older ones finish late.
         const seq = ++openSeq;
         const fromCache = !!snap.metadata?.fromCache;
-        let rawDocs = snap.docs.map((d: any) => ({ id: d.id, data: d.data() || {} }));
+        let rawDocs = snap.docs.map((d: any) => ({ id: d.id, data: d.data() || {} }))
+          // The rider's card hold lapsed and they haven't re-confirmed it (server holdRenewal.js).
+          .filter((docItem: any) => String(docItem.data.paymentStatus || '').toLowerCase() !== 'hold_failed');
         const confirmedSet = await getConfirmedRideRequestIdSet(rawDocs.map((docItem: any) => String(docItem.id)));
         rawDocs = rawDocs.filter((docItem: any) => !confirmedSet.has(String(docItem.id)));
         if (uid) {

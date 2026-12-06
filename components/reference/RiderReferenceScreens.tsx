@@ -12,7 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { firebaseAuth, firestore, GOOGLE_MAPS_API_KEY } from '@/constants/services';
 import { rideShareUrl, shareWithLink } from '@/services/shareLinks';
-import { acceptOfferPrompt, canReuseHold, deferredHoldText, HOLD_EXPLAINER, HoldTiming, requestedPrice } from '@/services/rideHolds';
+import { acceptOfferPrompt, canReuseHold, cancelledPaymentText, CHARGE_EXPLAINER, HOLD_EXPLAINER, requestedPrice } from '@/services/rideHolds';
 import { RescheduleControls } from '@/components/RescheduleControls';
 import { ConfirmHoldBanner } from '@/components/ConfirmHoldBanner';
 import { hoursUntilRide as hoursUntil, rideStartDate } from '@/utils/rideTime';
@@ -1417,7 +1417,7 @@ function RiderActivityCard({ request, offerInfo, confirmedRideStatus, confirmedR
     ]);
   };
 
-  const handleOfferPaymentSuccess = async (paymentIntentId: string, opts?: { reusedHold?: boolean; hold?: HoldTiming }) => {
+  const handleOfferPaymentSuccess = async (paymentIntentId: string, opts?: { reusedHold?: boolean }) => {
     setOfferPaymentVisible(false);
     const uid = firebaseAuth.currentUser?.uid;
     if (!uid || !offerInfo?.offerId) return;
@@ -1433,7 +1433,7 @@ function RiderActivityCard({ request, offerInfo, confirmedRideStatus, confirmedR
       try {
         await updateDoc(doc(firestore, 'rideRequests', request.id), {
           paymentIntentId,
-          paymentStatus: opts?.hold?.holdDeferred ? 'hold_scheduled' : 'authorized',
+          paymentStatus: 'authorized',
         });
       } catch {}
     }
@@ -1458,9 +1458,7 @@ function RiderActivityCard({ request, offerInfo, confirmedRideStatus, confirmedR
           .then(({ cancelRidePayment }) => cancelRidePayment({ paymentIntentId: previousPaymentIntentId, rideId: request.id }))
           .catch(() => {});
       }
-      const heldLater = opts?.hold?.holdDeferred
-        || (opts?.reusedHold && String((request.raw || request).paymentStatus || '').toLowerCase() === 'hold_scheduled');
-      if (heldLater) Alert.alert('Ride confirmed!', `${HOLD_EXPLAINER}\n\n${deferredHoldText(opts?.hold?.holdDeferred ? opts.hold : { holdDeferred: true })}`);
+      Alert.alert('Ride confirmed!', CHARGE_EXPLAINER);
       router.push('/(rider)/requests' as any);
     } catch (e: any) {
       clearTimeout(timeout);
@@ -1697,7 +1695,7 @@ function RiderActivityCard({ request, offerInfo, confirmedRideStatus, confirmedR
                   style={[styles.actionBtnSecondary, { flex: 1, borderColor: colors.red }]}
                   onPress={() => Alert.alert(
                     'Driver no-show?',
-                    'Report that your driver did not show up after 30 minutes. You will receive a full refund.',
+                    "Report that your driver didn't show up after 30 minutes. The ride is cancelled and you're refunded, minus the card processing fee.",
                     [
                       { text: 'Cancel', style: 'cancel' },
                       { text: 'Report no-show', style: 'destructive', onPress: async () => {
@@ -1710,7 +1708,7 @@ function RiderActivityCard({ request, offerInfo, confirmedRideStatus, confirmedR
                           });
                           const json = await res.json();
                           if (!res.ok) throw new Error(json?.error || 'Failed');
-                          Alert.alert('Reported', 'No-show reported. A full refund will be issued to your account.');
+                          Alert.alert('Reported', "No-show reported and the ride cancelled. Your refund (minus the card processing fee) is on its way and takes 5–10 business days to show.");
                         } catch (e: any) {
                           Alert.alert('Error', e?.message || 'Could not report no-show. Please try again.');
                         }
@@ -1795,7 +1793,8 @@ function RiderActivityCard({ request, offerInfo, confirmedRideStatus, confirmedR
         driverId={offerInfo?.driverId || null}
         baseFare={offerInfo?.offerPrice ?? price}
         booking={offerInfo?.offerId ? { type: 'ride_offer', offerId: offerInfo.offerId } : undefined}
-        onPaymentSuccess={(paymentIntentId, _pricing, hold) => handleOfferPaymentSuccess(paymentIntentId, { hold })}
+        chargesNow
+        onPaymentSuccess={(paymentIntentId) => handleOfferPaymentSuccess(paymentIntentId)}
       />
 
     </View>
@@ -2319,7 +2318,7 @@ export function RiderRequestReference() {
     }
   };
 
-  const handleRequestPaymentSuccess = async (paymentIntentId: string, pricing?: CheckoutPricing | null, hold?: HoldTiming) => {
+  const handleRequestPaymentSuccess = async (paymentIntentId: string, pricing?: CheckoutPricing | null) => {
     setRequestPaymentVisible(false);
     const data = pendingRequestDataRef.current;
     if (!data) return;
@@ -2334,13 +2333,13 @@ export function RiderRequestReference() {
           ...(pricing.discountCents > 0 && { promoDiscount: pricing.discount, platformFeeBeforeDiscount: pricing.platformFee }),
         }),
         paymentIntentId,
-        paymentStatus: hold?.holdDeferred ? 'hold_scheduled' : 'authorized',
+        paymentStatus: 'authorized',
         status: 'pending',
         state: 'pending',
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
-      Alert.alert('Request posted', `Drivers can now send you offers.${hold?.holdDeferred ? `\n\n${deferredHoldText(hold)}` : ''}`);
+      Alert.alert('Request posted', `Drivers can now send you offers.\n\n${HOLD_EXPLAINER}`);
       router.navigate('/(rider)/requests' as any);
     } catch (error: any) {
       // Payment was authorized but doc creation failed — void the hold.
@@ -2442,12 +2441,7 @@ export function RiderRequestReference() {
         rideId={`req_${firebaseAuth.currentUser?.uid ?? 'anon'}_${Date.now()}`}
         driverId={null}
         baseFare={pendingRequestDataRef.current?.resolvedPrice ?? 0}
-        booking={pendingRequestDataRef.current?.resolvedPrice ? {
-          type: 'new_request',
-          fare: pendingRequestDataRef.current.resolvedPrice,
-          date: pendingRequestDataRef.current.date || undefined,
-          time: pendingRequestDataRef.current.timeStart || pendingRequestDataRef.current.time || undefined,
-        } : undefined}
+        booking={pendingRequestDataRef.current?.resolvedPrice ? { type: 'new_request', fare: pendingRequestDataRef.current.resolvedPrice } : undefined}
         onPaymentSuccess={handleRequestPaymentSuccess}
       />
     </PhoneScreen>
@@ -3363,17 +3357,20 @@ export function RiderDetailReference() {
       const isConfirmed = rideStatus === 'CONFIRMED';
 
       // Calculate whether the 48-hour free cancellation window applies
-      let cancelMessage = 'Your request will be cancelled and any payment hold fully released.';
+      // Not confirmed yet: only a hold, released for free. Confirmed: charged, so refunded
+      // under the policy (server services/rideCharges.js). Refunds never include the card
+      // processing fee.
+      let cancelMessage = 'Your request will be cancelled and the hold on your card released. You pay nothing.';
       if (isConfirmed) {
         const rideDate = ride?.raw?.date || ride?.raw?.scheduledDate || '';
         const rideTime = ride?.raw?.time || ride?.raw?.departureTime || '';
         const hoursUntilRide = hoursUntil(rideDate, rideTime);
         if (hoursUntilRide !== null && hoursUntilRide >= 48) {
-          cancelMessage = `Free cancellation — your ride is ${Math.floor(hoursUntilRide)} hours away. You will receive a full refund.`;
+          cancelMessage = `Your ride is ${Math.floor(hoursUntilRide)} hours away, so there's no cancellation fee. You'll be refunded, minus the card processing fee.`;
         } else if (hoursUntilRide !== null && hoursUntilRide < 2) {
-          cancelMessage = `Late cancellation — your ride is in less than 2 hours. The full ride amount will be charged since the driver can no longer find a replacement.`;
+          cancelMessage = 'Your ride is less than 2 hours away, so the full ride fare is kept (your driver can no longer find a replacement). The rest is refunded, minus the card processing fee.';
         } else {
-          cancelMessage = 'Cancelling within 48 hours of your ride incurs a 50% cancellation fee. The remaining balance will be released to your card within 3–5 business days.';
+          cancelMessage = 'Your ride is within 48 hours, so half the ride fare is kept as a cancellation fee. The rest is refunded, minus the card processing fee.';
         }
       }
 
@@ -3403,13 +3400,9 @@ export function RiderDetailReference() {
                   }
                   throw new Error(body.error || `Server error ${res.status}`);
                 }
+                const result = await res.json().catch(() => ({} as any));
                 goBackFromDetails();
-                Alert.alert(
-                  'Ride cancelled',
-                  isConfirmed
-                    ? 'Your ride has been cancelled. A 50% cancellation fee was charged; the rest will be released within 3–5 business days.'
-                    : 'Your ride has been cancelled and your payment hold fully released.',
-                );
+                Alert.alert('Ride cancelled', cancelledPaymentText(result?.payment));
               } catch (e: any) {
                 Alert.alert('Failed', e?.message || 'Could not cancel the ride. Please try again.');
               }
@@ -3758,7 +3751,7 @@ export function RiderDetailReference() {
         <View style={styles.detailCard}>
           <View style={styles.fareRow}><Text style={styles.fareLabel}>Seat fare</Text><Text style={styles.fareValue}>${ride.price.toFixed(2)}</Text></View>
           <View style={styles.fareDash} />
-          <View style={styles.fareRow}><Text style={styles.fareLabel}>Payment</Text><Text style={styles.fareValue} numberOfLines={2}>Authorized now, captured after completion</Text></View>
+          <View style={styles.fareRow}><Text style={styles.fareLabel}>Payment</Text><Text style={styles.fareValue} numberOfLines={2}>Held now, charged when the driver confirms</Text></View>
         </View>
       </PhoneScreen>
       {(() => {
@@ -3795,7 +3788,7 @@ export function RiderDetailReference() {
         // A rider's own price offer is priced from offeredFare (the server checks it against the listing).
         booking={{ type: 'ride_posting', ridePostingId: ride.id, ...(offeredPrice != null ? { offeredFare: offeredPrice } : {}) }}
         confirmLabel={offeredPrice != null ? 'Send price offer' : undefined}
-        onPaymentSuccess={async (paymentIntentId: string, pricing, hold) => {
+        onPaymentSuccess={async (paymentIntentId: string, pricing) => {
           setPaymentVisible(false);
           const riderId = firebaseAuth.currentUser?.uid;
           const user = firebaseAuth.currentUser;
@@ -3867,7 +3860,7 @@ export function RiderDetailReference() {
                 ...(pricing.discountCents > 0 && { promoDiscount: pricing.discount, platformFeeBeforeDiscount: pricing.platformFee }),
               }),
               paymentIntentId,
-              paymentStatus: hold?.holdDeferred ? 'hold_scheduled' : 'authorized',
+              paymentStatus: 'authorized',
               status: 'pending',
               state: 'pending',
               distance: raw.distance || null,
@@ -3936,10 +3929,7 @@ export function RiderDetailReference() {
             // Only navigate to confirmed screen after the booking is persisted
             router.replace({
               pathname: '/(rider)/booking-confirmed',
-              params: {
-                rideId: targetPostingId, driverId: ride.driverId || '', driverName: ride.driverName || '', ridePostingRequestId: reqDocId,
-                ...(hold?.holdDeferred ? { holdAt: hold.holdAt || 'later' } : {}),
-              },
+              params: { rideId: targetPostingId, driverId: ride.driverId || '', driverName: ride.driverName || '', ridePostingRequestId: reqDocId },
             } as any);
           } catch (e: any) {
             // Booking creation failed — void the authorized payment so the rider is not charged
@@ -3961,7 +3951,7 @@ export function RiderDetailReference() {
 export function RiderConfirmedReference() {
   const { colors } = useAppTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const { rideId, driverId: driverIdParam, driverName: driverNameParam, ridePostingRequestId: ridePostingRequestIdParam, holdAt: holdAtParam } = useLocalSearchParams<{ rideId?: string; driverId?: string; driverName?: string; ridePostingRequestId?: string; holdAt?: string }>();
+  const { rideId, driverId: driverIdParam, driverName: driverNameParam, ridePostingRequestId: ridePostingRequestIdParam } = useLocalSearchParams<{ rideId?: string; driverId?: string; driverName?: string; ridePostingRequestId?: string }>();
   const insets = useSafeAreaInsets();
 
   const [loading, setLoading]       = useState(true);
@@ -4103,9 +4093,7 @@ export function RiderConfirmedReference() {
           </View>
 
           <RNText style={{ fontSize: 12, color: colors.textSecondary, textAlign: 'center', marginTop: 14, lineHeight: 18 }}>
-            {holdAtParam
-              ? `${deferredHoldText({ holdDeferred: true, holdAt: holdAtParam === 'later' ? null : holdAtParam })} It's a hold, not a charge: you're only charged once the ride is complete.`
-              : HOLD_EXPLAINER}
+            {HOLD_EXPLAINER}
           </RNText>
         </ScrollView>
 

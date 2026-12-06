@@ -24,7 +24,7 @@ import { useEmergencyContactsStore } from '@/stores/emergencyContactsStore';
 import { firebaseAuth, firestore } from '@/constants/services';
 import { useTipTarget } from '@/components/tips/FeatureTour';
 import { hasSocials, readSocials } from '@/services/socialLinks';
-import { acceptOfferPrompt, canReuseHold, deferredHoldText, HOLD_EXPLAINER, HoldTiming } from '@/services/rideHolds';
+import { acceptOfferPrompt, canReuseHold, CHARGE_EXPLAINER } from '@/services/rideHolds';
 import { SocialLinksRow } from '@/components/SocialLinks';import { AddCardModal } from '@/components/AddCardModal';
 import { deleteMessageThread, getDeleteMessageThreadErrorMessage } from '@/services/messageThreadsService';
 import { canSendMessages, isTerminalStatus, MESSAGING_DISABLED_MESSAGE } from '@/constants/rideStatusConstants';
@@ -610,7 +610,7 @@ function RiderRequestsReferenceInner() {
     }
   };
 
-  const acceptOffer = async (offer: OfferWithDriver, request: MobileRideRequest, paymentIntentId: string, opts?: { reusedHold?: boolean; hold?: HoldTiming }) => {
+  const acceptOffer = async (offer: OfferWithDriver, request: MobileRideRequest, paymentIntentId: string, opts?: { reusedHold?: boolean }) => {
     if (!uid) return;
     // The hold placed when the request was posted, if this acceptance replaces it.
     const previousPaymentIntentId: string | undefined = request.raw?.paymentIntentId;
@@ -618,15 +618,10 @@ function RiderRequestsReferenceInner() {
     if (!opts?.reusedHold) {
       try {
         await updateDoc(doc(firestore, 'rideRequests', request.id), {
-          paymentIntentId, paymentStatus: opts?.hold?.holdDeferred ? 'hold_scheduled' : 'authorized',
+          paymentIntentId, paymentStatus: 'authorized',
         });
       } catch {}
     }
-    const deferredNote = opts?.hold?.holdDeferred
-      ? deferredHoldText(opts.hold)
-      : opts?.reusedHold && String(request.raw?.paymentStatus || '').toLowerCase() === 'hold_scheduled'
-        ? deferredHoldText({ holdDeferred: true })
-        : '';
     try {
       const { getApiBaseUrl } = await import('@/constants/services');
       const res = await authedFetch(`${getApiBaseUrl()}/api/accept-ride-offer`, {
@@ -644,7 +639,7 @@ function RiderRequestsReferenceInner() {
           .then(({ cancelRidePayment }) => cancelRidePayment({ paymentIntentId: previousPaymentIntentId, rideId: request.id }))
           .catch(() => {});
       }
-      Alert.alert('Ride confirmed!', `You're all set. ${HOLD_EXPLAINER}${deferredNote ? `\n\n${deferredNote}` : ''}`);
+      Alert.alert('Ride confirmed!', `You're all set. ${CHARGE_EXPLAINER}`);
     } catch (e: any) {
       // Void a hold placed just for this offer. A reused hold belongs to the still-open request.
       if (!opts?.reusedHold) {
@@ -658,11 +653,11 @@ function RiderRequestsReferenceInner() {
   };
 
   // Called by PaymentModal when a new payment is authorized
-  const handleOfferPaymentSuccess = async (paymentIntentId: string, _pricing?: unknown, hold?: HoldTiming) => {
+  const handleOfferPaymentSuccess = async (paymentIntentId: string) => {
     if (!acceptingOffer) return;
     const { offer, request } = acceptingOffer;
     setAcceptingOffer(null);
-    await acceptOffer(offer, request, paymentIntentId, { hold });
+    await acceptOffer(offer, request, paymentIntentId);
   };
 
   useEffect(() => uid ? subscribeRiderRequests(uid, (data, { ready }) => { setRequests(data); if (ready || data.length > 0) markLoaded('requests', data.length > 0); }) : undefined, [uid, markLoaded]);
@@ -976,6 +971,7 @@ function RiderRequestsReferenceInner() {
           onClose={() => setAcceptingOffer(null)}
           rideId={acceptingOffer.request.id}
           driverId={acceptingOffer.offer.driverId}
+          chargesNow
           baseFare={acceptingOffer.offer.offerPrice ?? acceptingOffer.request.price}
           booking={{ type: 'ride_offer', offerId: acceptingOffer.offer.offerId }}
           skipDuplicateCheck
@@ -3093,7 +3089,7 @@ function RiderTermsReferenceInner() {
       <Text style={s.label}>V 4.2 · UPDATED OCT 14, 2025</Text>
       <Text style={s.termsTitle}>The short version</Text>
       <Text style={s.bodyText}>RideAlong is a marketplace for verified students to share rides. We do not drive the cars - your fellow students do. We verify everyone with a .edu and a background check, take payments, and split costs.</Text>
-      <View style={s.englishBox}><Text style={s.offerText}>The deal in plain English</Text><Text style={s.bodyText}>{"â€¢ You are responsible for your own behavior in someone's car."}{'\n'}{"â€¢ We are not liable for personal stuff your fellow students bring."}{'\n'}{"â€¢ Cancel free up to 24h before. After that, partial refund."}{'\n'}{"â€¢ Violate the community guidelines, you are out."}</Text></View>
+      <View style={s.englishBox}><Text style={s.offerText}>The deal in plain English</Text><Text style={s.bodyText}>{"• You are responsible for your own behavior in someone's car."}{'\n'}{"• We are not liable for personal stuff your fellow students bring."}{'\n'}{"• You're charged when your ride is confirmed. Cancel more than 48h before for a refund (minus the card processing fee); later, part of the fare is kept."}{'\n'}{"• Violate the community guidelines, you are out."}</Text></View>
       <Text style={s.sectionBig}>1. Eligibility</Text>
       <Text style={s.bodyText}>You must hold a valid .edu email address from an accredited US college or university. Account is non-transferable.</Text>
       <Text style={s.sectionBig}>2. Payments</Text>

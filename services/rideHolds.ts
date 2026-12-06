@@ -1,33 +1,47 @@
-// Card holds on ride requests, and how accepting a driver's offer uses them.
+// How riders pay, and the wording every payment screen uses.
 //
-// Posting a ride request places a hold (a Stripe authorization, manual capture) on the
-// rider's card. The card is only charged when the ride is marked complete (functions/index.js
-// captures on COMPLETED), or by the late-cancellation fee. Every screen that asks a rider to
-// accept an offer should explain the hold with the wording here, so nobody thinks they're
-// paying twice.
+// Booking a seat or posting a request places a hold on the rider's card (a Stripe
+// authorization). The rider is charged the moment the ride is confirmed: a driver accepts,
+// or the rider accepts a driver's offer (server services/rideCharges.js). If nobody confirms,
+// the hold is released and nothing is paid. A request waiting more than 6 days gets its hold
+// renewed automatically (server services/holdRenewal.js).
+//
+// Cancelling a charged ride refunds it under the cancellation policy. Refunds never include
+// the card processing fee, which the card network keeps.
 import { formatMoney } from '@/services/offers';
 
-/** Shown wherever a rider authorizes or reuses a hold. */
+/** Booking or requesting: the card is held now and charged at confirmation. */
 export const HOLD_EXPLAINER =
-  "This is a hold, not a charge. You're only charged once the ride is complete (or if you cancel within 48 hours of it).";
+  "We hold this amount on your card now and charge it once your ride is confirmed. If it isn't confirmed, the hold is released and you pay nothing.";
 
-/** Set by the server for rides booked more than 3 days out: it holds the card 72h before pickup. */
-export type HoldTiming = { holdDeferred?: boolean; holdAt?: string | null };
+/** Accepting a driver's offer confirms the ride, so it's a charge. */
+export const CHARGE_EXPLAINER =
+  "You're charged now that your ride is confirmed. If it's cancelled, you're refunded under our cancellation policy, minus the card processing fee.";
 
-/** Tells the rider when a deferred hold happens. Empty when the hold was placed now. */
-export function deferredHoldText(timing?: HoldTiming | null): string {
-  if (!timing?.holdDeferred) return '';
-  const at = timing.holdAt ? new Date(timing.holdAt) : null;
-  const day = at && Number.isFinite(at.getTime())
-    ? ` (${at.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })})`
-    : '';
-  return `Nothing is held on your card yet. We'll place the hold 3 days before your ride${day}.`;
+/** The cancellation policy in one sentence, for cancel prompts and receipts. */
+export const CANCELLATION_POLICY =
+  'Cancel more than 48 hours before pickup for a refund. Between 2 and 48 hours, half the ride fare is kept; under 2 hours, the full fare. Refunds never include the card processing fee.';
+
+/**
+ * After a cancellation: what happened to the rider's money, from the server's cancel
+ * response (`payment`: { mode, refunded, cancellationFee, processingFeeKept }, dollars).
+ */
+export function cancelledPaymentText(payment?: { mode?: string; refunded?: number; cancellationFee?: number; processingFeeKept?: number } | null): string {
+  if (!payment || payment.mode === 'released' || payment.mode === 'none') {
+    return 'Your ride has been cancelled and the hold on your card released. Your bank may take a few days to remove it.';
+  }
+  if (payment.mode === 'fee_captured') {
+    return `Your ride has been cancelled. A ${formatMoney(payment.cancellationFee ?? 0)} cancellation fee was charged and the rest of the hold released.`;
+  }
+  const fee = payment.cancellationFee ? ` A ${formatMoney(payment.cancellationFee)} cancellation fee was kept.` : '';
+  const processing = payment.processingFeeKept ? ` The ${formatMoney(payment.processingFeeKept)} card processing fee isn't refundable.` : '';
+  return `Your ride has been cancelled and ${formatMoney(payment.refunded ?? 0)} refunded to your card.${fee}${processing} Refunds take 5–10 business days to show.`;
 }
 
-/** A hold the server couldn't place automatically; the rider confirms it in the app. */
+/** A hold the server couldn't renew automatically; the rider confirms it in the app. */
 export const isHoldFailed = (raw: any) => String(raw?.paymentStatus || '').toLowerCase() === 'hold_failed';
 
-// Card holds typically expire after about 7 days; reuse only fresher ones.
+// Holds expire after about 7 days; the server renews them at 6. Reuse only fresher ones.
 const MAX_HOLD_AGE_MS = 6 * 24 * 60 * 60 * 1000;
 
 const num = (v: any): number | null => {
@@ -55,42 +69,39 @@ function millis(v: any): number | null {
 export function canReuseHold(raw: any, offerPrice: number | null | undefined): boolean {
   if (!raw?.paymentIntentId) return false;
   const status = String(raw.paymentStatus || 'authorized').toLowerCase();
-  if (status !== 'authorized' && status !== 'hold_scheduled') return false;
+  if (status !== 'authorized') return false;
   const asked = requestedPrice(raw);
   if (offerPrice != null && (asked == null || Math.abs(offerPrice - asked) >= 0.01)) return false;
-  // Not held yet (placed 72h before the ride), so it can't have expired.
-  if (status === 'hold_scheduled') return true;
-  const placedAt = millis(raw.paymentAuthorizedAt) ?? millis(raw.createdAt);
+  const placedAt = millis(raw.paymentRenewedAt) ?? millis(raw.paymentAuthorizedAt) ?? millis(raw.createdAt);
   return placedAt != null && Date.now() - placedAt < MAX_HOLD_AGE_MS;
 }
 
-/** The confirm prompt before accepting an offer. */
+/** The confirm prompt before accepting an offer (accepting confirms the ride and charges it). */
 export function acceptOfferPrompt(opts: { driverName?: string | null; offerPrice?: number | null; raw: any; reuse: boolean }) {
   const who = opts.driverName || 'This driver';
   const asked = requestedPrice(opts.raw);
   const price = opts.offerPrice ?? asked;
   const priceText = price != null ? ` for ${formatMoney(price)}` : '';
+  const charge = `Accepting confirms the ride, so your card is charged${price != null ? ` ${formatMoney(price)} plus fees` : ''} now. If it's cancelled, you're refunded under our cancellation policy, minus the card processing fee.`;
 
   if (opts.reuse) {
     return {
       title: 'Accept this ride?',
-      message: `${who} will drive you${priceText}.\n\n${HOLD_EXPLAINER}`,
-      confirmLabel: 'Accept ride',
+      message: `${who} will drive you${priceText}.\n\n${charge}`,
+      confirmLabel: 'Accept and pay',
     };
   }
   const hadHold = !!opts.raw?.paymentIntentId;
   const changed = price != null && asked != null && Math.abs(price - asked) >= 0.01;
   const why = changed
-    ? `${who} offered to drive you${priceText} (you asked ${formatMoney(asked!)}), so the hold needs to match the new price.`
-    : hadHold
-      ? `${who} will drive you${priceText}. Holds only last about a week, so we'll place a fresh one for this ride.`
-      : `${who} will drive you${priceText}. To accept, we'll place a hold on your card for this ride.`;
+    ? `${who} offered to drive you${priceText} (you asked ${formatMoney(asked!)}), so you'll confirm the new price.`
+    : `${who} will drive you${priceText}.`;
   const release = hadHold
-    ? ' As soon as you accept, we release your original hold, so you\'re never charged twice. Your bank may take a few days to remove it from your statement.'
+    ? ' We release the hold from your original request right away, so you only pay once. Your bank may take a few days to remove it from your statement.'
     : '';
   return {
     title: 'Accept this ride?',
-    message: `${why}${release}\n\n${HOLD_EXPLAINER}`,
+    message: `${why}${release}\n\n${charge}`,
     confirmLabel: 'Continue',
   };
 }

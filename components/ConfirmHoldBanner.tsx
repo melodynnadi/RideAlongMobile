@@ -1,10 +1,10 @@
-// "Confirm payment" for a ride whose card hold couldn't be placed automatically.
+// "Confirm payment" for a request whose card hold couldn't be renewed automatically.
 //
-// For rides booked more than 3 days out the server holds the card 72 hours before pickup
-// (server services/deferredHolds.js). If the bank declines or wants the rider to approve it,
-// the ride's paymentStatus becomes 'hold_failed' and this banner shows. Confirming runs the
-// normal Stripe flow (3-D Secure included) on the same PaymentIntent, so every other part
-// of the ride stays as it is. Renders nothing otherwise.
+// Holds last about 7 days, so a request still waiting for a driver after 6 days gets a fresh
+// hold on the same card (server services/holdRenewal.js). If the bank declines or wants the
+// rider to approve it, paymentStatus becomes 'hold_failed', drivers can't accept the request,
+// and this banner shows. Confirming runs the normal Stripe flow (3-D Secure included); the
+// server then moves the request to the new hold. Renders nothing otherwise.
 import React, { useState } from 'react';
 import { ActivityIndicator, Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -47,7 +47,7 @@ export function ConfirmHoldBanner({ paymentIntentId, paymentStatus }: { paymentI
       }
       await post('/api/payments/hold/sync', { paymentIntentId });
       setDone(true);
-      Alert.alert('Payment confirmed', "Your seat is held. It's a hold, not a charge: you're only charged once the ride is complete.");
+      Alert.alert('Payment confirmed', "You're all set. Drivers can see your request again. You're only charged once a driver confirms your ride.");
     } catch (e: any) {
       Alert.alert("Couldn't confirm payment", `${e?.message || 'Please try again.'}\n\nYou can try another card.`, [
         { text: 'Not now', style: 'cancel' },
@@ -83,10 +83,10 @@ export function ConfirmHoldBanner({ paymentIntentId, paymentStatus }: { paymentI
     <View style={[styles.banner, { backgroundColor: colors.bgCard, borderColor: colors.red }]}>
       <View style={styles.head}>
         <Ionicons name="card-outline" size={18} color={colors.red} />
-        <Text style={[styles.title, { color: colors.textPrimary }]}>Confirm payment to keep your seat</Text>
+        <Text style={[styles.title, { color: colors.textPrimary }]}>Confirm payment to keep your request open</Text>
       </View>
       <Text style={[styles.text, { color: colors.textSecondary }]}>
-        We couldn&apos;t place the hold on your card for this ride. It&apos;s a hold, not a charge: you&apos;re only charged once the ride is complete.
+        We couldn&apos;t renew the hold on your card, so drivers can&apos;t accept this request right now. It&apos;s a hold, not a charge: you&apos;re only charged once a driver confirms your ride.
       </Text>
       <TouchableOpacity
         style={[styles.btn, { backgroundColor: colors.primary }]}

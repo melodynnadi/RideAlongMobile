@@ -9,7 +9,7 @@ import { doc, getDoc, updateDoc, collection, query, where, getDocs, addDoc, Time
 import { useStripe, isPlatformPaySupported, PlatformPay } from '@/components/platform/stripe';
 import { listPaymentMethods } from '@/services/payments';
 import { authedFetch } from '@/services/authedFetch';
-import { HOLD_EXPLAINER, HoldTiming, deferredHoldText } from '@/services/rideHolds';
+import { CHARGE_EXPLAINER, HOLD_EXPLAINER } from '@/services/rideHolds';
 import { promotionService } from '@/services/promotions';
 import {
   CheckoutBooking, CheckoutPricing, CheckoutQuote, PromoSelection,
@@ -33,7 +33,9 @@ export type PaymentModalProps = {
    */
   booking?: CheckoutBooking;
   /** `pricing` is the server's breakdown of what was actually authorized (null on the legacy flow). */
-  onPaymentSuccess?: (paymentIntentId: string, pricing?: CheckoutPricing | null, hold?: HoldTiming) => Promise<void>;
+  onPaymentSuccess?: (paymentIntentId: string, pricing?: CheckoutPricing | null) => Promise<void>;
+  /** This payment confirms the ride (accepting a driver's offer), so it's charged right away. */
+  chargesNow?: boolean;
   /** Button text before the total, e.g. "Send price offer". Defaults to "Confirm and request ride". */
   confirmLabel?: string;
   /** Booking a posting at a different price than listed: the listed price, saved on the request. */
@@ -45,7 +47,7 @@ export type PaymentModalProps = {
   skipDuplicateCheck?: boolean;
 };
 
-export function PaymentModal({ visible, onClose, rideId, driverId, baseFare, booking, onPaymentSuccess, confirmLabel, postedPrice, skipDuplicateCheck }: PaymentModalProps) {
+export function PaymentModal({ visible, onClose, rideId, driverId, baseFare, booking, onPaymentSuccess, confirmLabel, postedPrice, skipDuplicateCheck, chargesNow }: PaymentModalProps) {
   const { colors } = useAppTheme();
   const riderId = firebaseAuth.currentUser?.uid ?? null;
   const [creating, setCreating] = useState(false);
@@ -506,8 +508,6 @@ export function PaymentModal({ visible, onClose, rideId, driverId, baseFare, boo
           customerId,
           paymentMethodId: selectedPaymentMethodId, // Add the selected payment method ID
           ...(usePricedCheckout && { booking, checkoutId: newCheckoutId(), ...(promoSelection || {}) }),
-          // Saved card: the server may wait to hold it until 72h before the ride (Apple Pay can't wait).
-          ...(usePricedCheckout && selectedMethod === 'card' && { deferHold: true }),
         }),
       });
       if (!createResp.ok) {
@@ -537,11 +537,9 @@ export function PaymentModal({ visible, onClose, rideId, driverId, baseFare, boo
         if (errorData?.reason && promoSelection) void removePromo();
         throw new Error(userMessage);
       }
-      const { clientSecret, id, pricing: chargedPricing, holdDeferred, holdAt } = (await createResp.json()) as {
+      const { clientSecret, id, pricing: chargedPricing } = (await createResp.json()) as {
         clientSecret: string; id: string; stripeStatus?: string; pricing?: CheckoutPricing;
-        holdDeferred?: boolean; holdAt?: string | null;
       };
-      const holdTiming: HoldTiming = { holdDeferred: !!holdDeferred, holdAt: holdAt ?? null };
       setPendingIntentId(id);
       const charged: CheckoutPricing | null = usePricedCheckout ? chargedPricing ?? null : null;
 
@@ -561,11 +559,8 @@ export function PaymentModal({ visible, onClose, rideId, driverId, baseFare, boo
       const chargedTotal = charged ? charged.total : totals.total;
       const chargedPlatformFee = charged ? charged.platformFeeAfterDiscount : totals.platformFee;
 
-      // 2) Confirm payment with Apple Pay or saved card. A deferred hold is not confirmed
-      // now: the server confirms it 72h before the ride.
-      if (holdDeferred) {
-        log('Hold deferred until', holdAt);
-      } else if (selectedMethod === 'apple') {
+      // 2) Confirm payment with Apple Pay or saved card
+      if (selectedMethod === 'apple') {
         // Apple Pay flow
         log('Confirming payment with Apple Pay');
         const { error } = await confirmPlatformPayPayment(clientSecret, {
@@ -609,7 +604,7 @@ export function PaymentModal({ visible, onClose, rideId, driverId, baseFare, boo
       // 3) Create ridePostingRequest document in Firestore directly (like web app)
       if (onPaymentSuccess) {
         // Custom flow - let caller handle the ride creation
-        await onPaymentSuccess(id, charged, holdTiming);
+        await onPaymentSuccess(id, charged);
       } else {
         // Direct Firestore creation (matching web app implementation)
         log('Creating ridePostingRequest document', { rideId, paymentIntentId: id });
@@ -666,7 +661,7 @@ export function PaymentModal({ visible, onClose, rideId, driverId, baseFare, boo
           }),
           paymentMethodId: selectedPaymentMethodId,
           paymentIntentId: id,
-          paymentStatus: holdDeferred ? 'hold_scheduled' : 'authorized',
+          paymentStatus: 'authorized',
           distance: ridePostingData.distance || null,
           duration: ridePostingData.duration || null,
           vehicleInfo: ridePostingData.vehicleInfo || driverData.vehicleInfo || 'Vehicle',
@@ -690,7 +685,7 @@ export function PaymentModal({ visible, onClose, rideId, driverId, baseFare, boo
 
         Alert.alert(
           'Request Sent!',
-          `Your ride request has been sent to the driver. ${HOLD_EXPLAINER}${holdDeferred ? `\n\n${deferredHoldText(holdTiming)}` : ''}`,
+          `Your ride request has been sent to the driver. ${HOLD_EXPLAINER}`,
           [{ text: 'OK' }]
         );
       }
@@ -738,7 +733,7 @@ export function PaymentModal({ visible, onClose, rideId, driverId, baseFare, boo
             <View style={styles.totalHero}>
               <Text style={styles.totalEyebrow}>RIDE TOTAL</Text>
               <Text style={styles.totalHeroValue}>${totals.total.toFixed(2)}</Text>
-              <Text style={styles.totalHeroCaption}>A hold on your card, not a charge. You're only charged once the ride is complete.</Text>
+              <Text style={styles.totalHeroCaption}>{chargesNow ? CHARGE_EXPLAINER : HOLD_EXPLAINER}</Text>
             </View>
 
             <View style={styles.section}>

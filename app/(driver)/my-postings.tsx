@@ -687,8 +687,8 @@ export default function MyPostingsScreen() {
     const freeCancellation = !hasBookedRiders || (hoursUntilRide !== null && hoursUntilRide >= 48);
     const message = hasBookedRiders
       ? freeCancellation
-        ? `Free cancellation — ride is ${hoursUntilRide !== null ? Math.floor(hoursUntilRide) + 'h' : 'over 48h'} away. All booked riders will be fully refunded.`
-        : `Late cancellation (within 48 hours). All booked riders will be fully refunded but a late-cancellation strike will be recorded on your account.`
+        ? `Free cancellation — ride is ${hoursUntilRide !== null ? Math.floor(hoursUntilRide) + 'h' : 'over 48h'} away. Booked riders are refunded (minus the card processing fee) and told right away.`
+        : `Late cancellation (within 48 hours). Booked riders are refunded (minus the card processing fee) and a late-cancellation strike will be recorded on your account.`
       : `Cancel the ride from ${p.from} to ${p.to}?`;
 
     Alert.alert('Cancel Ride', message, [
