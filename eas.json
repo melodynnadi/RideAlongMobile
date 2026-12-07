@@ -27,6 +27,9 @@
         "appleId": "melodynnadi2@gmail.com",
         "appleTeamId": "82C8T7LU5S",
         "ascAppId": "6793355660"
+      },
+      "android": {
+        "track": "production"
       }
     },
     "development-testflight": {
