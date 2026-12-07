@@ -975,6 +975,7 @@ function RiderRequestsReferenceInner() {
           rideId={acceptingOffer.request.id}
           driverId={acceptingOffer.offer.driverId}
           chargesNow
+          releasesOldHold={!!acceptingOffer.request.raw?.paymentIntentId}
           baseFare={acceptingOffer.offer.offerPrice ?? acceptingOffer.request.price}
           booking={{ type: 'ride_offer', offerId: acceptingOffer.offer.offerId }}
           skipDuplicateCheck

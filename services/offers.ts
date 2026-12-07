@@ -30,12 +30,26 @@ export function proposalLimits(distanceMiles: number | null | undefined, seats: 
 }
 
 /**
- * A rider offering their own price on a driver's posting: from the minimum fare up to
- * the listed price (offering more than the driver asked for doesn't make sense).
+ * Suggesting a different price than the one on the table (a rider's offer on a driver's
+ * posting, a driver's price on a rider's request): 50% below to 50% above it, never under
+ * the $5 minimum fare (or the original price, if that's already lower).
+ * Same rule as the server: counterPriceRangeCents in server/promotions/service.js.
  */
-export function postingOfferLimits(listedPrice: number) {
+export function counterPriceRange(originalPrice: number) {
   const MIN_FARE = 5;
-  return { min: Math.min(MIN_FARE, listedPrice), max: listedPrice };
+  const cents = Math.round(originalPrice * 100);
+  const minCents = Math.min(cents, Math.max(MIN_FARE * 100, Math.round(cents * 0.5)));
+  return { min: minCents / 100, max: Math.round(cents * 1.5) / 100 };
+}
+
+/**
+ * Price range for a driver suggesting a price on a rider's request: 50% either side of the
+ * rider's price, or the route limits when the rider left the price open.
+ */
+export function driverPriceLimits(riderPrice: number | null | undefined, distanceMiles: number | null | undefined, seats: number | null | undefined) {
+  return typeof riderPrice === 'number' && riderPrice > 0
+    ? counterPriceRange(riderPrice)
+    : proposalLimits(distanceMiles, seats, 'driver');
 }
 
 export const formatMoney =(n: number | null | undefined) => `$${Number(n || 0).toFixed(2)}`;

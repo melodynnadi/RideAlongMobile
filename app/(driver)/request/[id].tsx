@@ -20,7 +20,7 @@ import { useAppTheme } from '@/hooks/ThemeContext';
 import { getOrCreateRideChat } from '@/src/services/chatAvailability';
 import { createRoleNotification } from '@/src/services/notificationRecords';
 import { PriceOfferModal } from '@/components/PriceOfferModal';
-import { formatMoney, proposalLimits } from '@/services/offers';
+import { driverPriceLimits, formatMoney } from '@/services/offers';
 import { requestShareUrl, shareWithLink } from '@/services/shareLinks';
 import { promptRideOffer } from '@/services/offerPrompt';
 
@@ -490,7 +490,7 @@ export default function RequestDeepLinkScreen() {
   const riderId = request.userId || request.riderId || request.requesterId || null;
 
   // ── Price offer state ──
-  const limits = proposalLimits(request.distance?.miles ?? null, seats, 'driver');
+  const limits = driverPriceLimits(price != null ? Number(price) : null, request.distance?.miles ?? null, seats);
   const listedPrice: number | null = isPostingRequest && request.postedPrice != null ? Number(request.postedPrice) : null;
   const bookingOpen = String(request.status || 'pending').toLowerCase() === 'pending';
   const negotiationLine = (() => {

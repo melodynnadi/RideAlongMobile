@@ -55,7 +55,7 @@ export function PriceOfferModal({
     : amount < min
       ? `The minimum is ${formatMoney(min)}.`
       : max != null && amount > max
-        ? `The maximum for this route is ${formatMoney(max)}.`
+        ? `The maximum is ${formatMoney(max)}.`
         : mustDiffer && amount === round2(referenceAmount)
           ? 'Choose a different price, or accept the current one instead.'
           : '';
@@ -139,7 +139,7 @@ export function PriceOfferModal({
             </TouchableOpacity>
           </View>
           <Text style={s.range}>
-            Per seat · {max != null ? `${formatMoney(min)} – ${formatMoney(max)} for this route` : `at least ${formatMoney(min)}`}
+            Per seat · {max != null ? `${formatMoney(min)} – ${formatMoney(max)}` : `at least ${formatMoney(min)}`}
           </Text>
           <Text style={s.error}>{text ? error : ''}</Text>
 

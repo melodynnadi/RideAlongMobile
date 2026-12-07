@@ -81,27 +81,22 @@ export function acceptOfferPrompt(opts: { driverName?: string | null; offerPrice
   const who = opts.driverName || 'This driver';
   const asked = requestedPrice(opts.raw);
   const price = opts.offerPrice ?? asked;
+  // Kept short on purpose: the charge, hold release and refund rules are in the Terms of Service.
   const priceText = price != null ? ` for ${formatMoney(price)}` : '';
-  const charge = `Accepting confirms the ride, so your card is charged${price != null ? ` ${formatMoney(price)} plus fees` : ''} now. If it's cancelled, you're refunded under our cancellation policy, minus the card processing fee.`;
 
   if (opts.reuse) {
     return {
       title: 'Accept this ride?',
-      message: `${who} will drive you${priceText}.\n\n${charge}`,
+      message: `${who} will drive you${priceText}.`,
       confirmLabel: 'Accept and pay',
     };
   }
-  const hadHold = !!opts.raw?.paymentIntentId;
   const changed = price != null && asked != null && Math.abs(price - asked) >= 0.01;
-  const why = changed
-    ? `${who} offered to drive you${priceText} (you asked ${formatMoney(asked!)}), so you'll confirm the new price.`
-    : `${who} will drive you${priceText}.`;
-  const release = hadHold
-    ? ' We release the hold from your original request right away, so you only pay once. Your bank may take a few days to remove it from your statement.'
-    : '';
   return {
     title: 'Accept this ride?',
-    message: `${why}${release}\n\n${charge}`,
+    message: changed
+      ? `${who} offered to drive you${priceText} (you asked ${formatMoney(asked!)}).`
+      : `${who} will drive you${priceText}.`,
     confirmLabel: 'Continue',
   };
 }

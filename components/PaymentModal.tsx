@@ -36,6 +36,8 @@ export type PaymentModalProps = {
   onPaymentSuccess?: (paymentIntentId: string, pricing?: CheckoutPricing | null) => Promise<void>;
   /** This payment confirms the ride (accepting a driver's offer), so it's charged right away. */
   chargesNow?: boolean;
+  /** The rider's original request has a card hold that is released once this payment goes through. */
+  releasesOldHold?: boolean;
   /** Button text before the total, e.g. "Send price offer". Defaults to "Confirm and request ride". */
   confirmLabel?: string;
   /** Booking a posting at a different price than listed: the listed price, saved on the request. */
@@ -47,7 +49,7 @@ export type PaymentModalProps = {
   skipDuplicateCheck?: boolean;
 };
 
-export function PaymentModal({ visible, onClose, rideId, driverId, baseFare, booking, onPaymentSuccess, confirmLabel, postedPrice, skipDuplicateCheck, chargesNow }: PaymentModalProps) {
+export function PaymentModal({ visible, onClose, rideId, driverId, baseFare, booking, onPaymentSuccess, confirmLabel, postedPrice, skipDuplicateCheck, chargesNow, releasesOldHold }: PaymentModalProps) {
   const { colors } = useAppTheme();
   const riderId = firebaseAuth.currentUser?.uid ?? null;
   const [creating, setCreating] = useState(false);
@@ -734,6 +736,9 @@ export function PaymentModal({ visible, onClose, rideId, driverId, baseFare, boo
               <Text style={styles.totalEyebrow}>RIDE TOTAL</Text>
               <Text style={styles.totalHeroValue}>${totals.total.toFixed(2)}</Text>
               <Text style={styles.totalHeroCaption}>{chargesNow ? CHARGE_EXPLAINER : HOLD_EXPLAINER}</Text>
+              {releasesOldHold ? (
+                <Text style={styles.totalHeroCaption}>The hold from your original request will be removed, so you only pay once.</Text>
+              ) : null}
             </View>
 
             <View style={styles.section}>

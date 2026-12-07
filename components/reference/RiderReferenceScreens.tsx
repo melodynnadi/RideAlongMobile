@@ -20,7 +20,7 @@ import { FeatureTourProvider, RIDER_HOME_TIPS, useTipTarget, useTourScroller } f
 import { PaymentModal } from '@/components/PaymentModal';
 import { PriceOfferModal } from '@/components/PriceOfferModal';
 import type { CheckoutPricing } from '@/services/promoCheckout';
-import { declineRideOffer, formatMoney, postingOfferLimits } from '@/services/offers';
+import { counterPriceRange, declineRideOffer, formatMoney } from '@/services/offers';
 import { openStudentVerification } from '@/src/utils/studentVerificationNav';
 
 /** A driver's offer on one of the rider's requests, as shown on the rider's ride card. */
@@ -1536,7 +1536,9 @@ function RiderActivityCard({ request, offerInfo, confirmedRideStatus, confirmedR
     : offeredDifferentPrice ? `The driver can take you for ${formatMoney(offerInfo!.offerPrice!)} instead of your ${formatMoney(askedPrice!)}.`
     : request._isPostingRequest && request.postedPrice != null ? `You asked to ride for ${formatMoney(request.contributionAmount ?? price)} (the driver listed ${formatMoney(request.postedPrice)}). Waiting for the driver to respond.`
     : null;
-  const showDriverInfo = (isConfirmed || isInProgress || isDriverCompleted) && !!driverName;
+  // The driver's profile (photo, name, rating, car) shows as soon as they offer a ride, so the
+  // rider can see who's offering before accepting — like the rider's profile on the driver's request card.
+  const showDriverInfo = (hasOffer || isConfirmed || isInProgress || isDriverCompleted) && !!driverName;
 
   return (
     <View style={styles.rideCard}>
@@ -1798,6 +1800,7 @@ function RiderActivityCard({ request, offerInfo, confirmedRideStatus, confirmedR
         baseFare={offerInfo?.offerPrice ?? price}
         booking={offerInfo?.offerId ? { type: 'ride_offer', offerId: offerInfo.offerId } : undefined}
         chargesNow
+        releasesOldHold={!!(request.raw || request)?.paymentIntentId}
         onPaymentSuccess={(paymentIntentId) => handleOfferPaymentSuccess(paymentIntentId)}
       />
 
@@ -3759,10 +3762,8 @@ export function RiderDetailReference() {
         </View>
       </PhoneScreen>
       {(() => {
-        // Offering on a driver's posting: anything from the minimum fare up to the listed price.
-        // (The route's rider minimum is for the rider's own requests — on longer routes it
-        // equals the driver max, which would block any offer below a listing priced under the cap.)
-        const limits = postingOfferLimits(ride.price);
+        // Offering on a driver's posting: 50% below to 50% above the listed price.
+        const limits = counterPriceRange(ride.price);
         return (
           <PriceOfferModal
             visible={priceOfferOpen}

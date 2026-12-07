@@ -42,7 +42,7 @@ import { getDefaultFilters, filterRides as applyRideFilters, hasActiveFilters, t
 import { useRideBrowseStore, type DriverRequestFilter } from '@/stores/rideBrowseStore';
 import { useAppTheme } from '@/hooks/ThemeContext';
 import { PriceOfferModal } from '@/components/PriceOfferModal';
-import { formatMoney, proposalLimits } from '@/services/offers';
+import { driverPriceLimits, formatMoney } from '@/services/offers';
 
 type InboxItem = {
   id: string;
@@ -1105,8 +1105,8 @@ function RequestsInboxScreen() {
               style={[s.offerBtn, isOffered && s.disabled]}
               disabled={isOffered}
               onPress={() => {
-                // A plain offer at the rider's price; a different price only via "Ask for a different price".
-                const limits = proposalLimits(item.distanceMiles, item.seats, 'driver');
+                // A plain offer at the rider's price; a different price only via "Suggest a different price".
+                const limits = driverPriceLimits(item.price != null ? Number(item.price) : null, item.distanceMiles, item.seats);
                 promptRideOffer({
                   riderName: displayName,
                   price: item.price,
@@ -1220,7 +1220,7 @@ function RequestsInboxScreen() {
 
       <DriverBottomNav activeTab="requests" />
       {(() => {
-        const limits = proposalLimits(offerItem?.distanceMiles, offerItem?.seats, 'driver');
+        const limits = driverPriceLimits(offerItem?.price != null ? Number(offerItem.price) : null, offerItem?.distanceMiles, offerItem?.seats);
         return (
           <PriceOfferModal
             visible={!!offerItem}
