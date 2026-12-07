@@ -2173,6 +2173,11 @@ export default function HomeScreen() {
         });
         // Aggregate group rides (2+ seats) into a single card per posting as soon as first passenger is confirmed
         Object.entries(groupBuckets).forEach(([pid, items]) => {
+          // Every seat cancelled (e.g. the driver cancelled the ride): no card. Without this the
+          // aggregated status fell through to PENDING and the cancelled ride stayed on Home.
+          if (items.length && items.every((it) => ['CANCELLED', 'CANCELED'].includes(String(it?.data?.status || '').toUpperCase()))) {
+            return;
+          }
           // totalSeats is the canonical field the server writes on every confirmedRide
           // doc; the others are legacy/client-only fallbacks for older records.
           const seatCount = Number(
@@ -3043,7 +3048,10 @@ export default function HomeScreen() {
       const safeDriverId = (confirmedPayload.driverId ? String(confirmedPayload.driverId) : `offer_${offer.id}`);
       const crId = `${rideId}_${safeDriverId}`; // deterministic id
       try {
-        await setDoc(doc(firestore, 'confirmedRides', crId), cleanedPayload, { merge: true });
+        // Already created by the server: don't overwrite it (payment fields are server-only).
+        const crRef = doc(firestore, 'confirmedRides', crId);
+        const exists = await getDoc(crRef).then((s) => s.exists()).catch(() => false);
+        if (!exists) await setDoc(crRef, cleanedPayload, { merge: true });
       } catch (err) {
         console.warn('confirmedRides setDoc failed, trying addDoc fallback', err);
         try {
@@ -3211,13 +3219,19 @@ export default function HomeScreen() {
         createdAt: serverTimestamp(),
       });
 
-      await setDoc(doc(firestore, 'confirmedRides', confirmedId), confirmedPayload, { merge: true });
+      // The server creates the canonical confirmed ride (and charges it). Only write our own
+      // copy when an older server didn't: the Firestore rules don't let the app change payment
+      // fields on an existing ride, so re-writing it would fail ("Accept failed") after a
+      // successful accept.
+      const confirmedRef = doc(firestore, 'confirmedRides', confirmedId);
+      const alreadyCreated = await getDoc(confirmedRef).then((s) => s.exists()).catch(() => false);
+      if (!alreadyCreated) await setDoc(confirmedRef, confirmedPayload, { merge: true });
       await updateDoc(doc(firestore, 'ridePostingRequests', requestId), {
         status: 'accepted',
         confirmedRideId: confirmedId,
         acceptedBy: uid,
         updatedAt: serverTimestamp(),
-      });
+      }).catch((e) => console.warn('acceptPostingRequest: request status already set by the server', e?.code || e));
       await createRoleNotification({
         recipientId: String(riderId),
         recipientRole: 'rider',
@@ -4722,12 +4736,17 @@ async function ensureAcceptedPostingRequestConfirmation(requestId: string, reque
       ...(existing.exists() ? {} : { createdAt: serverTimestamp() }),
     });
 
+    // On an existing ride, leave server-owned fields alone (payment state, participants):
+    // the rules refuse app changes to them, and the server's values are the right ones.
+    if (existing.exists()) {
+      for (const k of ['paymentStatus', 'paymentIntentId', 'riderId', 'driverId', 'userId']) delete (payload as any)[k];
+    }
     await setDoc(confirmedRef, payload, { merge: true });
     await updateDoc(doc(firestore, 'ridePostingRequests', requestId), {
       status: 'accepted',
       confirmedRideId: confirmedId,
       updatedAt: serverTimestamp(),
-    });
+    }).catch(() => {});
   } catch (error) {
     confirmationRepairs.delete(confirmedId);
     throw error;
@@ -4876,7 +4895,10 @@ function composeDateTime(dateStr?: any, timeStr?: any): Date | null {
       return isNaN(d.getTime()) ? null : d;
     }
     if (typeof dateStr === 'string') {
-      const d = new Date(dateStr);
+      // A bare "YYYY-MM-DD" (request with no set time) is a local date. new Date() would read
+      // it as UTC midnight, which shows as 6 PM the day before in Texas.
+      const ymd = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim());
+      const d = ymd ? new Date(Number(ymd[1]), Number(ymd[2]) - 1, Number(ymd[3])) : new Date(dateStr);
       return isNaN(d.getTime()) ? null : d;
     }
     if (typeof timeStr === 'string') {

@@ -695,7 +695,10 @@ function RiderRequestsReferenceInner() {
         if (!activeStatuses.has(item.status)) return false;
         // Drop past-dated items regardless of cache state
         if (item.date) {
-          const endOfDay = new Date(item.date); endOfDay.setHours(23, 59, 59, 999);
+          // "YYYY-MM-DD" is a local date; new Date() would read it as UTC (the day before here).
+          const ymd = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(item.date).trim());
+          const endOfDay = ymd ? new Date(Number(ymd[1]), Number(ymd[2]) - 1, Number(ymd[3])) : new Date(item.date);
+          endOfDay.setHours(23, 59, 59, 999);
           if (endOfDay.getTime() < now) return false;
         }
         return true;

@@ -937,6 +937,10 @@ export function RiderHomeReference() {
         if (s === 'accepted') return 'your ride is confirmed!';
         return 'your request is pending.';
       }
+      // The card hold couldn't be renewed: drivers can't see it until the rider confirms payment.
+      if (String((nextRequest as any).raw?.paymentStatus || (nextRequest as any).paymentStatus || '').toLowerCase() === 'hold_failed') {
+        return 'please confirm your payment.';
+      }
       return nextRequestHasOffer ? 'you have a ride offer!' : 'your ride is visible to drivers.';
     }
     return 'where to?';
@@ -1407,7 +1411,7 @@ function RiderActivityCard({ request, offerInfo, confirmedRideStatus, confirmedR
     if (!firebaseAuth.currentUser) return;
     const raw = request.raw || request;
     const reuse = canReuseHold(raw, offerInfo.offerPrice ?? null);
-    const prompt = acceptOfferPrompt({ driverName: null, offerPrice: offerInfo.offerPrice ?? null, raw, reuse });
+    const prompt = acceptOfferPrompt({ driverName: driverName ? driverName.split(/\s+/)[0] : null, offerPrice: offerInfo.offerPrice ?? null, raw, reuse });
     Alert.alert(prompt.title, prompt.message, [
       { text: 'Cancel', style: 'cancel' },
       {
@@ -2711,7 +2715,7 @@ export function RiderAvailableReference() {
         const meta = [
           ride.driverRating ? `★ ${ride.driverRating.toFixed(2)}` : null,
           genericVehicleType,
-          ride.seats ? `${ride.seats} seats` : null,
+          ride.seats ? `${ride.seats} ${ride.seats === 1 ? 'seat' : 'seats'}` : null,
         ].filter(Boolean).join(' · ');
 
         return (
@@ -3660,7 +3664,7 @@ export function RiderDetailReference() {
             </View>
             <View style={styles.detailDriverCopy}>
               <Text style={styles.detailName} numberOfLines={1}>{ride.driverName}</Text>
-              <Text style={styles.detailMeta}>{ride.driverRating ? `★ ${ride.driverRating.toFixed(2)} · ` : ''}{ride.seats} seats available{ride.isRecurring ? ' · Recurring' : ''}</Text>
+              <Text style={styles.detailMeta}>{ride.driverRating ? `★ ${ride.driverRating.toFixed(2)} · ` : ''}{ride.seats} {ride.seats === 1 ? 'seat' : 'seats'} available{ride.isRecurring ? ' · Recurring' : ''}</Text>
             </View>
             {ride.driverId ? <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} /> : null}
           </TouchableOpacity>
@@ -3672,7 +3676,7 @@ export function RiderDetailReference() {
                   <Text style={styles.detailLocation} numberOfLines={2}>{detailPickup}</Text>
                   <Text style={styles.detailTime}>{ride.date ? ride.date.toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : 'TIME TBD'}</Text>
                 </View>
-                <Text style={styles.rideMeta}>{ride.seats} seats available</Text>
+                <Text style={styles.rideMeta}>{ride.seats} {ride.seats === 1 ? 'seat' : 'seats'} available</Text>
               </View>
               <Text style={styles.detailLocation} numberOfLines={2}>{detailDropoff}</Text>
             </View>

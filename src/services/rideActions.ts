@@ -166,23 +166,16 @@ export async function riderCompleteRide(confirmedRideId: string): Promise<boolea
         // Only once the ride is actually complete (both confirmed, or the server finished it).
         // A rider confirming before the driver ends the ride must not charge the card yet.
         const isComplete = String(rideData.status || '').toUpperCase() === 'COMPLETED';
+        // The server records the payment state (the app can't write it: Firestore rules).
         if (paymentIntentId && driverId && wasPickedUp && !alreadyCaptured && isComplete) {
-          await updateDoc(doc(firestore, 'confirmedRides', confirmedRideId), {
-            paymentStatus: 'PENDING',
-          }).catch(() => {});
           await captureRidePayment(paymentIntentId, confirmedRideId, driverId);
-          await updateDoc(doc(firestore, 'confirmedRides', confirmedRideId), {
-            paymentStatus: 'CAPTURED',
-          }).catch(() => {});
         } else if (paymentIntentId && !wasPickedUp) {
           console.warn('[riderComplete] skipping capture — driver never confirmed pickup');
         }
       }
     } catch (captureErr) {
-      await updateDoc(doc(firestore, 'confirmedRides', confirmedRideId), {
-        paymentStatus: 'FAILED',
-      }).catch(() => {});
-      console.warn('[riderComplete] payment capture failed', captureErr);
+      // Cloud Functions finish the payout on completion anyway; this call is a backup.
+      console.warn('[riderComplete] payment capture call failed', captureErr);
     }
 
     return true;

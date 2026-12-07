@@ -407,7 +407,12 @@ function composeDateTime(dateStr?: any, timeStr?: any): Date | null {
       const d = new Date(`${dateStr}T${timeStr}`);
       return isNaN(d.getTime()) ? null : d;
     }
-    if (typeof dateStr === 'string') { const d = new Date(dateStr); return isNaN(d.getTime()) ? null : d; }
+    if (typeof dateStr === 'string') {
+      // "YYYY-MM-DD" is a local date; new Date() would read it as UTC (the day before here).
+      const ymd = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim());
+      const d = ymd ? new Date(Number(ymd[1]), Number(ymd[2]) - 1, Number(ymd[3])) : new Date(dateStr);
+      return isNaN(d.getTime()) ? null : d;
+    }
     if (typeof timeStr === 'string') { const d = new Date(timeStr); return isNaN(d.getTime()) ? null : d; }
     return null;
   } catch { return null; }
