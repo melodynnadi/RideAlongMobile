@@ -56,6 +56,7 @@ export default function DriverTabLayout() {
       <Tabs.Screen name="messages/[chatId]" options={{ href: null }} />
       <Tabs.Screen name="request/[id]" options={{ href: null }} />
       <Tabs.Screen name="trip/[confirmedRideId]" options={{ href: null }} />
+      <Tabs.Screen name="ride/[confirmedRideId]" options={{ href: null }} />
       <Tabs.Screen name="rider/[id]" options={{ href: null }} />
       <Tabs.Screen name="rate-trip" options={{ href: null }} />
       <Tabs.Screen name="my-postings" options={{ href: null }} />

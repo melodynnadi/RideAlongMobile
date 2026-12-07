@@ -23,7 +23,6 @@ import {
   cancelRide as actionCancelRide,
   groupPickup, groupComplete,
 } from '@/src/services/rideActions';
-import { hoursUntilRide } from '@/utils/rideTime';
 import { getDownloadURL, ref as storageRef } from 'firebase/storage';
 import { ReportIssueModal } from '@/components/ReportIssueModal';
 import { usePickupCodePrompt } from '@/components/usePickupCodePrompt';
@@ -416,7 +415,6 @@ function DriverHomeActivityCard({ ride, hasOfferReceived, seatsFilled, pendingRe
   const { askForPickupCode, pickupCodePrompt } = usePickupCodePrompt();
   const [pickingUp,      setPickingUp]      = React.useState(false);
   const [completing,     setCompleting]     = React.useState(false);
-  const [cancelling,     setCancelling]     = React.useState(false);
   const [reportVisible,  setReportVisible]  = React.useState(false);
   const [sendingEnRoute, setSendingEnRoute] = React.useState(false);
   const [enRouteSent,    setEnRouteSent]    = React.useState(!!(ride.raw as any)?.driverEnRoute);
@@ -548,37 +546,6 @@ function DriverHomeActivityCard({ ride, hasOfferReceived, seatsFilled, pendingRe
     }
   };
 
-  // Cancel a confirmed ride before pickup. The server refunds the rider(s) (minus the card
-  // processing fee), tells them, and records a late-cancellation strike inside 48 hours. On a
-  // shared ride it cancels every seat.
-  const handleCancelRide = () => {
-    if (!activeConfirmedRideId || cancelling) return;
-    const raw: any = ride.raw || {};
-    const hours = hoursUntilRide(raw.date ?? ride.dateStr, raw.time ?? raw.departureTime);
-    const riders = groupPassengers ? groupPassengers.length : 1;
-    const who = riders > 1 ? `All ${riders} riders are` : `${ride.riderName ? ride.riderName.split(/\s+/)[0] + ' is' : 'Your rider is'}`;
-    const late = hours !== null && hours < 48;
-    const message = late
-      ? `This ride is within 48 hours, so a late-cancellation strike will be recorded on your account. ${who} refunded (minus the card processing fee) and told right away.`
-      : `${who} refunded (minus the card processing fee) and told right away.`;
-    Alert.alert('Cancel this ride?', message, [
-      { text: 'Keep it', style: 'cancel' },
-      {
-        text: 'Cancel ride',
-        style: 'destructive',
-        onPress: async () => {
-          setCancelling(true);
-          try {
-            const ok = await actionCancelRide({ confirmedId: activeConfirmedRideId });
-            if (ok) Alert.alert('Ride cancelled', riders > 1 ? 'Your riders have been told and refunded.' : 'Your rider has been told and refunded.');
-          } finally {
-            setCancelling(false);
-          }
-        },
-      },
-    ]);
-  };
-
   const handleComplete = async () => {
     if (ride.type === 'groupRide') {
       setCompleting(true);
@@ -658,7 +625,14 @@ function DriverHomeActivityCard({ ride, hasOfferReceived, seatsFilled, pendingRe
       </View>
 
       {/* Route */}
-      <TouchableOpacity activeOpacity={0.7} onPress={(isInProgress || isConfirmedOnly) && activeConfirmedRideId ? () => router.push(`/(driver)/trip/${activeConfirmedRideId}` as any) : openRequest}>
+      <TouchableOpacity
+        activeOpacity={0.7}
+        onPress={
+          isConfirmedOnly && activeConfirmedRideId ? () => router.push({ pathname: '/(driver)/ride/[confirmedRideId]', params: { confirmedRideId: activeConfirmedRideId, returnTo: '/(driver)' } } as any)
+          : isInProgress && activeConfirmedRideId ? () => router.push(`/(driver)/trip/${activeConfirmedRideId}` as any)
+          : openRequest
+        }
+      >
         <View style={{ flexDirection: 'row', gap: 12 }}>
           <View style={{ alignItems: 'center', paddingTop: 4, gap: 4 }}>
             <View style={{ width: 8, height: 8, borderRadius: 4, borderWidth: 2, borderColor: colors.textPrimary }} />
@@ -822,20 +796,6 @@ function DriverHomeActivityCard({ ride, hasOfferReceived, seatsFilled, pendingRe
               );
             })()}
           </>
-        )}
-        {isConfirmedOnly && activeConfirmedRideId && (
-          <TouchableOpacity
-            style={{ minHeight: 40, paddingHorizontal: 12, borderRadius: 20, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: colors.border, opacity: cancelling ? 0.6 : 1 }}
-            onPress={handleCancelRide}
-            disabled={cancelling}
-            activeOpacity={0.75}
-            accessibilityRole="button"
-            accessibilityLabel="Cancel ride"
-          >
-            {cancelling
-              ? <ActivityIndicator size="small" color={colors.textSecondary} />
-              : <Text style={{ color: colors.red ?? '#DC2626', fontSize: 12, fontWeight: '700' }} numberOfLines={1}>Cancel</Text>}
-          </TouchableOpacity>
         )}
         {isInProgress && !isDriverCompleted && needsGroupComplete && (
           <>

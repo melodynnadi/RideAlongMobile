@@ -711,6 +711,14 @@ export default function RequestDeepLinkScreen() {
               } catch { Alert.alert('Error', 'Could not open chat. Please try again.'); }
             };
 
+            const myUid = firebaseAuth.currentUser?.uid;
+            if (myUid && Array.isArray(request?.excludedDriverIds) && request.excludedDriverIds.includes(myUid)) {
+              return (
+                <TouchableOpacity style={[s.btn, { backgroundColor: colors.bgSecondary }]} disabled activeOpacity={1}>
+                  <Text style={[s.btnText, { color: colors.textSecondary }]}>You cancelled this ride</Text>
+                </TouchableOpacity>
+              );
+            }
             if (isConfirmed) {
               return (
                 <TouchableOpacity style={[s.btn, { backgroundColor: colors.bgSecondary, opacity: riderId ? 1 : 0.5 }]} onPress={openRiderChat} disabled={!riderId} activeOpacity={0.8}>

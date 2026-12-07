@@ -358,7 +358,12 @@ async function getConfirmedRideRequestIdSet(requestIds: string[]): Promise<Set<s
       try {
         const q = query(collection(firestore, 'confirmedRides'), where('rideRequestId', 'in', group));
         const snap = await getDocs(q);
-        snap.forEach((d) => { const id = (d.data() as any)?.rideRequestId; if (id) out.add(String(id)); });
+        snap.forEach((d) => {
+          const data = d.data() as any;
+          // A cancelled ride doesn't take the request (it may have been reopened for other drivers).
+          if (String(data?.status || '').toUpperCase() === 'CANCELLED') return;
+          if (data?.rideRequestId) out.add(String(data.rideRequestId));
+        });
       } catch {}
     }
     return out;
@@ -783,7 +788,9 @@ function RequestsInboxScreen() {
         const fromCache = !!snap.metadata?.fromCache;
         let rawDocs = snap.docs.map((d: any) => ({ id: d.id, data: d.data() || {} }))
           // The rider's card hold lapsed and they haven't re-confirmed it (server holdRenewal.js).
-          .filter((docItem: any) => String(docItem.data.paymentStatus || '').toLowerCase() !== 'hold_failed');
+          .filter((docItem: any) => String(docItem.data.paymentStatus || '').toLowerCase() !== 'hold_failed')
+          // A driver who cancelled this request's ride doesn't get it back (server reopenRequest.js).
+          .filter((docItem: any) => !(uid && Array.isArray(docItem.data.excludedDriverIds) && docItem.data.excludedDriverIds.includes(uid)));
         const confirmedSet = await getConfirmedRideRequestIdSet(rawDocs.map((docItem: any) => String(docItem.id)));
         rawDocs = rawDocs.filter((docItem: any) => !confirmedSet.has(String(docItem.id)));
         if (uid) {
